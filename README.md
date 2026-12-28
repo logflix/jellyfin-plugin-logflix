@@ -14,27 +14,37 @@ Titles are matched by their TMDB ID, so your library needs the TMDB metadata pro
 
 ## Requirements
 
-Jellyfin 12.2 or later.
+Jellyfin 12.2 or a later 12.x. Older versions refuse to load the plugin.
 
 ## Install
 
-1. [Build](#build) the plugin.
-2. Copy `artifacts/Jellyfin.Plugin.Logflix.dll` to a folder named `Logflix` in the `plugins` folder of your server.
-3. Restart Jellyfin.
+1. [Build](#build) the plugin. The only file you need is `artifacts/Jellyfin.Plugin.Logflix.dll`.
+2. In the `plugins` folder of your server, create a folder named `Logflix` and copy the file into it:
+
+   | Jellyfin | `plugins` folder |
+   | --- | --- |
+   | Linux package | `/var/lib/jellyfin/plugins` |
+   | `jellyfin/jellyfin` container | `/config/plugins` |
+   | `linuxserver/jellyfin` container | `/config/data/plugins` |
+
+   The user that runs Jellyfin must be able to read the file and to write to the `plugins` folder.
+3. Restart Jellyfin. **Dashboard → Plugins** then lists Logflix as active.
+
+To update, stop Jellyfin, replace the file and start Jellyfin again.
 
 ## Set up
 
 Jellyfin shows plugin settings to administrators only, so an administrator does this for each user:
 
 1. Open **Dashboard → Plugins → Logflix** and pick the user.
-2. Select **Log in**, open the address it shows, and allow the code with the user's Logflix account.
+2. Select **Log in**, open the address it shows, and allow the code with the user's Logflix account. The code lasts 30 minutes.
 3. Choose whether to sync movies and shows, and which libraries to leave out.
 
 The plugin keeps each user's sign-in in the `Jellyfin.Plugin.Logflix/accounts` folder next to it. Anyone who can read that folder can add to their Logflix history. Logging out forgets the sign-in on this server. To end it everywhere, disconnect the plugin in Logflix.
 
 ## Build
 
-You need the .NET 10 SDK. `mise.toml` pins the version, so `mise install` sets it up.
+You need the .NET 10 SDK. With [mise](https://mise.jdx.dev), `mise install` sets up the pinned version.
 
 ```sh
 dotnet test
