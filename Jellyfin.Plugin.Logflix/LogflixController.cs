@@ -1,7 +1,5 @@
 using System.Security.Claims;
-using Jellyfin.Data.Enums;
 using Jellyfin.Plugin.Logflix.Configuration;
-using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -62,13 +60,24 @@ public sealed class OwnAccountAttribute : Attribute, IAuthorizationFilter
     }
 }
 
-public record Library(Guid Id, string Name);
-
 /// <param name="ServerUrl">The Logflix the user is logged in to, or would log in to.</param>
 /// <param name="IsLinked">Whether the user is logged in to Logflix.</param>
 /// <param name="Unsent">How many events wait to be sent.</param>
+/// <param name="Import">The import that runs, or the result of the last one.</param>
 /// <param name="Libraries">The libraries the user can leave out.</param>
-public record UserStatus(string ServerUrl, bool IsLinked, int Unsent, LoginState Login, UserOptions Options, IEnumerable<Library> Libraries);
+public record UserStatus(string ServerUrl, bool IsLinked, int Unsent, ImportStatus? Import, LoginState Login, UserOptions Options, IEnumerable<Library> Libraries);
+
+/// <summary>An import without its lists of items, which can be long.</summary>
+/// <param name="Problem">Why it does not go on: "unreachable", "refused", or the status Logflix answered with.</param>
+public record ImportStatus(bool IsPreview, bool IsStopped, int Total, int Remaining, int New, int Added, int Unchanged, int NotFound, string? Problem);
+
+/// <param name="Show">The show of an episode.</param>
+/// <param name="Day">The day of the diary entry, or null for none.</param>
+public record ImportTitle(string? Show, string Name, string? Day);
+
+/// <param name="New">What the import would add.</param>
+/// <param name="NotFound">What TMDB does not list.</param>
+public record ImportTitles(IEnumerable<ImportTitle> New, IEnumerable<ImportTitle> NotFound);
 
 /// <param name="IsLinked">Whether the user is logged in to Logflix.</param>
 /// <param name="Unsent">How many events wait to be sent, which logging out would lose.</param>
@@ -79,27 +88,34 @@ public record LoginStatus(bool IsLinked, int Unsent, LoginState Login);
 [Authorize]
 [OwnAccount]
 [Route("logflix/Users/{userId:guid}")]
-public class LogflixController(AccountStore accounts, LoginService logins, IUserManager users, ILibraryManager library) : ControllerBase
+public class LogflixController(AccountStore accounts, LoginService logins, EventSender sender, IUserManager users, UserLibrary library) : ControllerBase
 {
     private static readonly Lock _saving = new();
 
     [HttpGet]
     public ActionResult<UserStatus> Get(Guid userId)
     {
-        if (LibrariesOf(userId) is not { } libraries)
+        if (library.LibrariesOf(userId) is not { } libraries)
         {
             return NotFound();
         }
 
         var account = accounts.Get(userId);
         var configuration = Plugin.Instance.Configuration;
-        return new UserStatus(account.SignIn?.ServerUrl ?? configuration.ServerUrl, account.SignIn is not null, account.Queue.Count, logins.Get(userId), configuration.OptionsOf(userId), libraries);
+        return new UserStatus(
+            account.SignIn?.ServerUrl ?? configuration.ServerUrl,
+            IsLinked: account.SignIn is not null,
+            account.Queue.Count,
+            StatusOf(account.Import, sender.ImportProblem(userId)),
+            logins.Get(userId),
+            configuration.OptionsOf(userId),
+            libraries);
     }
 
     [HttpPut("Options")]
     public ActionResult SaveOptions(Guid userId, UserOptions options)
     {
-        if (LibrariesOf(userId) is not { } libraries)
+        if (library.LibrariesOf(userId) is not { } libraries)
         {
             return NotFound();
         }
@@ -141,11 +157,49 @@ public class LogflixController(AccountStore accounts, LoginService logins, IUser
         return NoContent();
     }
 
-    /// <summary>The libraries with movies or shows that the user can open, or null if there is no such user.</summary>
-    private List<Library>? LibrariesOf(Guid userId) =>
-        users.GetUserById(userId) is not { } user
-            ? null
-            : [.. library.GetUserRootFolder().GetChildren(user, true)
-                .Where(folder => folder is ICollectionFolder { CollectionType: null or CollectionType.movies or CollectionType.tvshows })
-                .Select(folder => new Library(folder.Id, folder.Name))];
+    [HttpGet("Import")]
+    public ImportTitles GetImport(Guid userId)
+    {
+        var import = accounts.Get(userId).Import;
+        return new(library.TitlesOf(import?.New ?? []), library.TitlesOf(import?.NotFound.Select(itemId => new Play(itemId, null)) ?? []));
+    }
+
+    /// <summary>Starts to check what an import would add. An import or a check that runs already goes on.</summary>
+    [HttpPost("Import")]
+    public ActionResult PreviewImport(Guid userId) =>
+        ChangeImport(userId, (import, plays) => import is { IsRunning: true } ? import : new Import(plays.Count, [.. plays]) { IsPreview = true });
+
+    /// <summary>Imports what the check found.</summary>
+    [HttpPost("Import/Confirm")]
+    public ActionResult ConfirmImport(Guid userId) =>
+        ChangeImport(userId, (import, plays) => import is { IsPreview: true, IsRunning: false } ? import.Confirm(plays) : import);
+
+    /// <summary>Forgets a check, or stops an import and keeps what was added.</summary>
+    [HttpDelete("Import")]
+    public NoContentResult StopImport(Guid userId)
+    {
+        accounts.Update(userId, account => account.Import switch
+        {
+            { IsPreview: true } => account with { Import = null },
+            { IsRunning: true } import => account with { Import = import.Stop() },
+            _ => account,
+        });
+        return NoContent();
+    }
+
+    private ActionResult ChangeImport(Guid userId, Func<Import?, IReadOnlyList<Play>, Import?> change)
+    {
+        if (users.GetUserById(userId) is null || accounts.Get(userId).SignIn is null)
+        {
+            return NotFound();
+        }
+
+        var plays = library.PlaysOf(userId, Plugin.Instance.Configuration.OptionsOf(userId));
+        accounts.Update(userId, account => account with { Import = change(account.Import, plays) });
+        sender.StartOver(userId);
+        return NoContent();
+    }
+
+    private static ImportStatus? StatusOf(Import? import, string? problem) =>
+        import is null ? null : new(import.IsPreview, import.IsStopped, import.Total, import.Remaining.Count, import.New.Count, import.Added, import.Unchanged, import.NotFound.Count, problem);
 }

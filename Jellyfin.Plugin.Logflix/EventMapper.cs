@@ -39,7 +39,10 @@ public static partial class EventMapper
             _ => [],
         };
 
-    private static IEnumerable<PlaybackEvent> EventsFor(string type, BaseItem item, DateTimeOffset at) =>
+    public static IEnumerable<PlaybackEvent> FromPlay(BaseItem item, DateTimeOffset? at, bool isPreview) =>
+        EventsFor(isPreview ? PlaybackEvent.ImportPreview : PlaybackEvent.Imported, item, at);
+
+    private static IEnumerable<PlaybackEvent> EventsFor(string type, BaseItem item, DateTimeOffset? at) =>
         // Only a heart says something about a show as a whole.
         item is Series && type != PlaybackEvent.Favorite
             ? []
@@ -47,8 +50,6 @@ public static partial class EventMapper
 
     private static IEnumerable<MediaItem> Describe(BaseItem item)
     {
-        var imdbId = IdOf(item, MetadataProvider.Imdb, ImdbPattern());
-        var tvdbId = IdOf(item, MetadataProvider.Tvdb, NumberPattern());
         switch (item)
         {
             case Movie or Series:
@@ -56,8 +57,8 @@ public static partial class EventMapper
                 {
                     MediaType = item is Movie ? "movie" : "series",
                     TmdbId = TmdbIdOf(item),
-                    ImdbId = imdbId,
-                    TvdbId = tvdbId,
+                    ImdbId = ImdbIdOf(item),
+                    TvdbId = TvdbIdOf(item),
                 };
                 break;
 
@@ -65,11 +66,13 @@ public static partial class EventMapper
                 var described = new MediaItem
                 {
                     MediaType = "episode",
-                    ShowTmdbId = episode.Series is { } series ? TmdbIdOf(series) : null,
+                    ShowTmdbId = TmdbIdOf(episode.Series),
+                    ShowImdbId = ImdbIdOf(episode.Series),
+                    ShowTvdbId = TvdbIdOf(episode.Series),
                     SeasonNumber = episode.ParentIndexNumber,
                     EpisodeNumber = episode.IndexNumber,
-                    ImdbId = imdbId,
-                    TvdbId = tvdbId,
+                    ImdbId = ImdbIdOf(item),
+                    TvdbId = TvdbIdOf(item),
                 };
                 yield return described;
 
@@ -83,14 +86,18 @@ public static partial class EventMapper
         }
     }
 
-    internal static int? TmdbIdOf(BaseItem item) =>
-        int.TryParse(item.GetProviderId(MetadataProvider.Tmdb), NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0
+    internal static int? TmdbIdOf(BaseItem? item) =>
+        int.TryParse(item?.GetProviderId(MetadataProvider.Tmdb), NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0
             ? id
             : null;
 
+    private static string? ImdbIdOf(BaseItem? item) => IdOf(item, MetadataProvider.Imdb, ImdbPattern());
+
+    private static string? TvdbIdOf(BaseItem? item) => IdOf(item, MetadataProvider.Tvdb, NumberPattern());
+
     /// <summary>The item's ID, unless someone typed something else there: Logflix would refuse the whole event.</summary>
-    private static string? IdOf(BaseItem item, MetadataProvider provider, Regex pattern) =>
-        item.GetProviderId(provider) is { } id && pattern.IsMatch(id) ? id : null;
+    private static string? IdOf(BaseItem? item, MetadataProvider provider, Regex pattern) =>
+        item?.GetProviderId(provider) is { } id && pattern.IsMatch(id) ? id : null;
 
     [GeneratedRegex(@"^tt[0-9]{1,10}\z")]
     private static partial Regex ImdbPattern();

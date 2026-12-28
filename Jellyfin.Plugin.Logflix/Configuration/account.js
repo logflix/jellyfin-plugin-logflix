@@ -15,7 +15,25 @@ const texts = {
     linked: "You are logged in to Logflix.",
     logOut: "Log out",
     logOutConfirm: "Log out? What was not sent yet will be lost.",
+    stuck: (reason, count) => `${reason} Still to go: ${count}. This is tried again every minute, and nothing is lost.`,
+    unreachableNow: "Logflix can't be reached right now.",
+    refused: "Logflix can't take these titles right now.",
+    answered: (status) => `Logflix has a problem right now (error ${status}).`,
+    tryAgain: "Try again",
     unsent: "Waiting to be sent:",
+    startImport: "Import what you already watched",
+    stopImport: "Stop",
+    confirmImport: (count) => `Import ${count} ${count === "1" ? "title" : "titles"}`,
+    nothingToImport: "Jellyfin has nothing marked as played in the libraries you sync.",
+    checking: (sent, total) => `Checking what is new: ${sent} of ${total}. Nothing is added yet. You can close this and come back.`,
+    new: (unchanged) => `This would be added to Logflix. Already there, and left as they are: ${unchanged}. A few titles may turn out not to be importable, if TMDB doesn't list them.`,
+    episodes: (show, count) => `${show}, ${count} ${count === "1" ? "episode" : "episodes"}`,
+    nothingNew: (unchanged) => `Nothing new to import. Already in Logflix: ${unchanged}.`,
+    noDay: "no diary entry",
+    importing: (sent, total) => `Importing: ${sent} of ${total}. You can close this, it goes on by itself.`,
+    stopped: (added, unchanged) => `Import stopped. Added: ${added}. Already in Logflix: ${unchanged}.`,
+    imported: (added, unchanged) => `Import finished. Added: ${added}. Already in Logflix: ${unchanged}.`,
+    notFound: "Cannot be imported, not found on TMDB",
     sync: "What to sync",
     movies: "Movies",
     shows: "Shows",
@@ -40,7 +58,25 @@ const texts = {
     linked: "Você está conectado ao Logflix.",
     logOut: "Sair",
     logOutConfirm: "Sair? O que ainda não foi enviado será perdido.",
+    stuck: (reason, count) => `${reason} Ainda faltam: ${count}. Uma nova tentativa é feita a cada minuto, e nada se perde.`,
+    unreachableNow: "Não é possível acessar o Logflix no momento.",
+    refused: "O Logflix não consegue receber estes títulos no momento.",
+    answered: (status) => `O Logflix está com um problema no momento (erro ${status}).`,
+    tryAgain: "Tentar de novo",
     unsent: "Aguardando envio:",
+    startImport: "Importar o que você já assistiu",
+    stopImport: "Parar",
+    confirmImport: (count) => `Importar ${count} ${count === "1" ? "título" : "títulos"}`,
+    nothingToImport: "O Jellyfin não tem nada marcado como assistido nas bibliotecas que você sincroniza.",
+    checking: (sent, total) => `Verificando o que há de novo: ${sent} de ${total}. Nada foi adicionado ainda. Você pode fechar isto e voltar depois.`,
+    new: (unchanged) => `Isto seria adicionado ao Logflix. Já estão lá e ficam como estão: ${unchanged}. Alguns títulos podem não ser importados, se o TMDB não os tiver.`,
+    episodes: (show, count) => `${show}, ${count} ${count === "1" ? "episódio" : "episódios"}`,
+    nothingNew: (unchanged) => `Nada de novo para importar. Já estão no Logflix: ${unchanged}.`,
+    noDay: "sem data no diário",
+    importing: (sent, total) => `Importando: ${sent} de ${total}. Você pode fechar isto, a importação continua sozinha.`,
+    stopped: (added, unchanged) => `Importação interrompida. Adicionados: ${added}. Já estavam no Logflix: ${unchanged}.`,
+    imported: (added, unchanged) => `Importação concluída. Adicionados: ${added}. Já estavam no Logflix: ${unchanged}.`,
+    notFound: "Não podem ser importados, não encontrados no TMDB",
     sync: "O que sincronizar",
     movies: "Filmes",
     shows: "Séries",
@@ -54,13 +90,14 @@ const texts = {
   },
 };
 const text = document.documentElement.lang.startsWith("pt") ? texts.pt : texts.en;
+const number = (value) => value.toLocaleString(text === texts.pt ? "pt-BR" : "en");
 
 // The colors are those of the theme that Jellyfin's web app shows. The page has none, so it falls back to its own.
 const style = `
   .logflixAccount { line-height: 1.5; }
   .logflixAccount a { color: inherit; text-decoration: underline; }
   .logflixAccount button, .logflixDialog header button { font: inherit; color: inherit; cursor: pointer; }
-  .logflixAccount button { padding: 0.6em 1.2em; border: 1px solid; border-radius: 0.2em; background: none; }
+  .logflixAccount button { margin: 0 0 0.5em; padding: 0.6em 1.2em; border: 1px solid; border-radius: 0.2em; background: none; }
   .logflixAccount button.primary {
     border-color: transparent; background: var(--jf-palette-primary-main, #00a4dc); color: var(--jf-palette-primary-contrastText, #000);
   }
@@ -68,6 +105,12 @@ const style = `
   @supports (color: contrast-color(red)) {
     .logflixAccount button.primary { color: contrast-color(var(--jf-palette-primary-main, #00a4dc)); }
   }
+  .logflixAccount [data-part="titles"] { max-height: 40vh; margin: 1em 0; overflow-y: auto; }
+  .logflixAccount summary { padding: 0.3em 0; cursor: pointer; }
+  .logflixAccount ul { margin: 0; padding: 0 0.5em 0.5em 1.2em; list-style: none; }
+  .logflixAccount li { display: flex; justify-content: space-between; gap: 1em; }
+  .logflixAccount li span:last-child { flex-shrink: 0; }
+  .logflixAccount [data-part="problem"]:not(:empty) { padding-left: 0.8em; border-left: 0.25em solid var(--jf-palette-error-main, #c62828); }
   .logflixAccount fieldset { margin: 1.5em 0; padding: 0; border: 0; }
   .logflixAccount legend { padding: 0; font-weight: bold; }
   .logflixAccount label { display: block; padding: 0.3em 0; }
@@ -106,6 +149,12 @@ const form = `
     <section data-show="linked" hidden>
       <p data-text="linked"></p>
       <p data-part="unsent"></p>
+      <p data-part="problem"></p>
+      <p data-part="import" role="status"></p>
+      <div data-part="titles"></div>
+      <button type="button" class="primary" data-part="confirmImport"></button>
+      <button type="button" data-part="startImport" data-text="startImport"></button>
+      <button type="button" data-part="stopImport"></button>
       <button type="button" data-log-out data-text="logOut"></button>
     </section>
     <form>
@@ -163,20 +212,89 @@ export function showAccount(root) {
   async function showStatus() {
     const status = await request("GET");
     if (!status) return null;
-    const { IsLinked, Unsent, Login } = status;
+    const { IsLinked, Unsent, Import, Login } = status;
     part("message").textContent = text[Login.Problem] ?? "";
     part("code").textContent = Login.Code ?? "";
     part("address").textContent = Login.Address ?? "";
     part("address").href = Login.AddressWithCode ?? "";
+    part("problem").textContent = Import?.Remaining && Import.Problem
+      ? text.stuck(describeProblem(Import.Problem), number(Import.Remaining))
+      : "";
     part("unsent").textContent = Unsent ? `${text.unsent} ${Unsent}` : "";
+    await showImport(Import);
     show(Login.Code ? "waiting" : IsLinked ? "linked" : "loggedOut");
     return status;
   }
 
-  /** Looks again until the code is allowed, or until the form is gone. */
+  let shownImport = null;
+
+  async function showImport(state) {
+    // Lists that the user opened stay open while something else changes.
+    const shown = JSON.stringify(state);
+    if (shown === shownImport) return;
+    shownImport = shown;
+    const isRunning = Boolean(state?.Remaining);
+    const isReady = Boolean(state?.IsPreview && !isRunning && state.New);
+    // First, so that nobody confirms a list they do not see yet.
+    const titles = !isRunning && (isReady || state?.NotFound) ? await request("GET", "/Import") : null;
+    if (shown !== shownImport) return;
+    part("startImport").hidden = (isRunning && !state.Problem) || isReady;
+    part("startImport").textContent = isRunning ? text.tryAgain : text.startImport;
+    part("confirmImport").hidden = !isReady;
+    part("confirmImport").textContent = text.confirmImport(number(state?.New ?? 0));
+    part("stopImport").hidden = !isRunning && !isReady;
+    part("stopImport").textContent = state?.IsPreview ? text.cancel : text.stopImport;
+    part("import").textContent = state ? describe(state) : "";
+    const shows = new Map();
+    for (const title of titles?.New ?? []) shows.set(title.Show, shows.get(title.Show) ?? []).get(title.Show).push(title);
+    part("titles").replaceChildren(
+      ...Array.from(shows, ([show, items]) => {
+        const count = number(items.length);
+        return listTitles(show ? text.episodes(show, count) : `${text.movies}: ${count}`, items.map(({ Name, Day }) => [Name, formatDay(Day)]));
+      }),
+      ...(titles?.NotFound.length
+        ? [listTitles(`${text.notFound}: ${number(titles.NotFound.length)}`, titles.NotFound.map(({ Show, Name }) => [Show ? `${Show} ${Name}` : Name]))]
+        : []),
+    );
+  }
+
+  // Without a time zone the day is read as local, so it stays the same day everywhere.
+  const formatDay = (day) => (day ? new Date(`${day}T00:00`).toLocaleDateString(undefined, { dateStyle: "medium" }) : text.noDay);
+
+  const describeProblem = (problem) =>
+    problem === "unreachable" ? text.unreachableNow : problem === "refused" ? text.refused : text.answered(problem);
+
+  function describe({ IsPreview, IsStopped, Total, Remaining, New, Added, Unchanged }) {
+    if (Remaining) return text[IsPreview ? "checking" : "importing"](number(Total - Remaining), number(Total));
+    if (!IsPreview) return text[IsStopped ? "stopped" : "imported"](number(Added), number(Unchanged));
+    if (!Total) return text.nothingToImport;
+    return text[New ? "new" : "nothingNew"](number(Unchanged));
+  }
+
+  /** A list that is filled once it is opened, since a library can have thousands of titles. */
+  function listTitles(name, rows) {
+    const details = document.createElement("details");
+    details.innerHTML = "<summary></summary><ul></ul>";
+    details.querySelector("summary").textContent = name;
+    details.addEventListener("toggle", () => details.querySelector("ul").append(...rows.map((cells) => {
+      const row = document.createElement("li");
+      row.append(...cells.map((cell) => Object.assign(document.createElement("span"), { textContent: cell })));
+      return row;
+    })), { once: true });
+    return details;
+  }
+
+  let timer;
+
+  /** Looks again until the code is allowed and the import is over, or until the form is gone. */
   async function poll() {
+    clearTimeout(timer);
     const status = await showStatus();
-    if (status?.Login.Code && root.isConnected) setTimeout(run(poll), 2000);
+    const isBusy = status?.Login.Code || status?.Import?.Remaining;
+    if (isBusy && root.isConnected) {
+      clearTimeout(timer);
+      timer = setTimeout(run(poll), status.Import?.Remaining ? 500 : 2000);
+    }
     return status;
   }
 
@@ -216,9 +334,23 @@ export function showAccount(root) {
     await poll();
     if (login?.Problem) part("message").textContent = text[login.Problem];
   }));
+  part("startImport").addEventListener("click", run(async () => {
+    await request("POST", "/Import");
+    await poll();
+  }));
+  part("confirmImport").addEventListener("click", run(async () => {
+    await request("POST", "/Import/Confirm");
+    await poll();
+  }));
+  part("stopImport").addEventListener("click", run(async () => {
+    await request("DELETE", "/Import");
+    await poll();
+    // By then, what was on its way is counted too.
+    timer = setTimeout(run(poll), 3000);
+  }));
   for (const button of root.querySelectorAll("[data-log-out]"))
     button.addEventListener("click", run(async () => {
-      if (part("unsent").textContent && !confirm(text.logOutConfirm)) return;
+      if ((part("unsent").textContent || !part("stopImport").hidden) && !confirm(text.logOutConfirm)) return;
       await request("DELETE", "/Login");
       await showStatus();
     }));

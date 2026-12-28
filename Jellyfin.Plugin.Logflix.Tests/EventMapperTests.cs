@@ -14,7 +14,7 @@ namespace Jellyfin.Plugin.Logflix.Tests;
 public class EventMapperTests
 {
     private static readonly DateTimeOffset _at = new(2026, 12, 28, 23, 30, 0, TimeSpan.FromHours(-3));
-    private static readonly Series _series = WithIds(new Series { Id = Guid.NewGuid() }, tmdb: "1396");
+    private static readonly Series _series = WithIds(new Series { Id = Guid.NewGuid() }, tmdb: "1396", imdb: "tt0903747", tvdb: "81189");
 
     public EventMapperTests()
     {
@@ -42,7 +42,7 @@ public class EventMapperTests
         Assert.Equal(1200, sent.PositionSeconds);
         Assert.Equal(3000, sent.RuntimeSeconds);
         Assert.Equal(
-            new MediaItem { MediaType = "episode", ShowTmdbId = 1396, SeasonNumber = 1, EpisodeNumber = 2, TvdbId = "349232" },
+            new MediaItem { MediaType = "episode", ShowTmdbId = 1396, ShowImdbId = "tt0903747", ShowTvdbId = "81189", SeasonNumber = 1, EpisodeNumber = 2, TvdbId = "349232" },
             sent.Item);
     }
 
@@ -85,7 +85,7 @@ public class EventMapperTests
 
         Assert.Empty(EventMapper.FromUserData(_series, data, UserDataSaveReason.TogglePlayed, _at));
         var sent = Assert.Single(EventMapper.FromUserData(_series, data, UserDataSaveReason.UpdateUserRating, _at));
-        Assert.Equal(new MediaItem { MediaType = "series", TmdbId = 1396 }, sent.Item);
+        Assert.Equal(new MediaItem { MediaType = "series", TmdbId = 1396, ImdbId = "tt0903747", TvdbId = "81189" }, sent.Item);
     }
 
     [Fact]

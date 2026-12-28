@@ -9,6 +9,8 @@ public record PlaybackEvent
     public const string Stopped = "stopped";
     public const string Favorite = "favorite";
     public const string MarkedPlayed = "markedPlayed";
+    public const string Imported = "imported";
+    public const string ImportPreview = "importPreview";
 
     /// <summary>Pairs the event with its answer.</summary>
     public string Id { get; init; } = Guid.NewGuid().ToString("N");
@@ -17,8 +19,8 @@ public record PlaybackEvent
 
     public required MediaItem Item { get; init; }
 
-    /// <summary>When it happened, in the server's local time: Logflix takes the diary's day from it.</summary>
-    public required DateTimeOffset At { get; init; }
+    /// <summary>When it happened, in the server's local time: Logflix takes the diary's day from it. Null only for an import without a date.</summary>
+    public required DateTimeOffset? At { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? PositionSeconds { get; init; }
@@ -35,6 +37,10 @@ public record MediaItem
     public int? TmdbId { get; init; }
 
     public int? ShowTmdbId { get; init; }
+
+    public string? ShowImdbId { get; init; }
+
+    public string? ShowTvdbId { get; init; }
 
     public int? SeasonNumber { get; init; }
 

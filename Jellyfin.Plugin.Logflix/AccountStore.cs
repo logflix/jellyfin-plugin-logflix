@@ -11,7 +11,8 @@ public record SignIn(string ServerUrl, string AccessToken, string RefreshToken, 
 /// <summary>What the plugin keeps for one Jellyfin user.</summary>
 /// <param name="SignIn">Null once Logflix ended it. The queue then waits for the next one.</param>
 /// <param name="Queue">What Logflix has not taken yet, oldest first.</param>
-public record Account(SignIn? SignIn, ImmutableList<PlaybackEvent> Queue)
+/// <param name="Import">The last import of what they played before, also when it is over.</param>
+public record Account(SignIn? SignIn, ImmutableList<PlaybackEvent> Queue, Import? Import = null)
 {
     public static readonly Account Empty = new(null, []);
 }

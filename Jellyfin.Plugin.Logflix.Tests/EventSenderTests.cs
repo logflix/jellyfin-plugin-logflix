@@ -1,5 +1,9 @@
 using System.Net;
 using System.Text.Json;
+using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Entities.Movies;
+using MediaBrowser.Controller.Library;
+using MediaBrowser.Model.Entities;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
@@ -15,6 +19,7 @@ public sealed class EventSenderTests : HttpMessageHandler, IDisposable
     private readonly string _folder = Directory.CreateTempSubdirectory("logflix").FullName;
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 28, 12, 0, 0, TimeSpan.Zero));
     private readonly List<(string Path, string Body, string? Token, string? Origin)> _requests = [];
+    private readonly ILibraryManager _library = Substitute.For<ILibraryManager>();
     private readonly AccountStore _accounts;
     private readonly EventSender _sender;
 
@@ -27,7 +32,7 @@ public sealed class EventSenderTests : HttpMessageHandler, IDisposable
         _accounts.Update(_userId, _ => new Account(new SignIn("https://logflix.test", "access", "refresh", _time.GetUtcNow(), _time.GetUtcNow().AddHours(1)), []));
         var factory = Substitute.For<IHttpClientFactory>();
         factory.CreateClient(Arg.Any<string>()).Returns(_ => new HttpClient(this, disposeHandler: false));
-        _sender = new EventSender(_accounts, new LogflixClient(factory, _time), _time, NullLogger<EventSender>.Instance);
+        _sender = new EventSender(_accounts, new LogflixClient(factory, _time), new UserLibrary(Substitute.For<IUserManager>(), _library, Substitute.For<IUserDataManager>()), _time, NullLogger<EventSender>.Instance);
     }
 
     private static string Tokens => """{"access_token":"access 2","refresh_token":"refresh 2","expires_in":3600}""";
@@ -121,6 +126,136 @@ public sealed class EventSenderTests : HttpMessageHandler, IDisposable
     }
 
     [Fact]
+    public async Task ImportsAPartAtATimeAfterWhatIsQueued()
+    {
+        var plays = StartImport(1200);
+        var live = Queue(PlaybackEvent.Finished);
+
+        await _sender.SyncAsync(_userId, Cancellation);
+        Assert.Equal([1, 500], _requests.Select(request => IdsIn(request.Body).Count));
+        Assert.Equal(live, IdsIn(_requests[0].Body)[0]);
+        Assert.Equal(plays.Skip(500), OpenStore().Get(_userId).Import!.Remaining);
+        using var body = JsonDocument.Parse(_requests[1].Body);
+        var first = body.RootElement.GetProperty("events")[0];
+        Assert.Equal("imported", first.GetProperty("type").GetString());
+        Assert.Equal(JsonValueKind.Null, first.GetProperty("at").ValueKind);
+
+        await _sender.SyncAsync(_userId, Cancellation);
+        await _sender.SyncAsync(_userId, Cancellation);
+
+        Assert.Equal((false, 1200), (Account.Import!.IsRunning, Account.Import.Added));
+    }
+
+    [Fact]
+    public async Task CountsWhatBecameOfAnImportAndTriesTheRestAgain()
+    {
+        var plays = StartImport(25);
+        string[] answers = ["done", "unchanged", "retry"];
+        _answer = (_, body) => (HttpStatusCode.OK, Answer(body, id => IdsIn(body).IndexOf(id) is var index && index < 3 ? answers[index] : "unmatched"));
+        // Deleted since the import started.
+        _library.GetItemById(plays[24].ItemId).Returns((BaseItem?)null);
+
+        await _sender.SyncAsync(_userId, Cancellation);
+
+        var import = Account.Import!;
+        Assert.Equal((1, 1), (import.Added, import.Unchanged));
+        Assert.Equal(plays[3..24].Select(play => play.ItemId), import.NotFound);
+        Assert.Equal(plays[2], Assert.Single(import.Remaining));
+
+        // It waits only once a whole part was refused.
+        _answer = (_, body) => (HttpStatusCode.OK, Answer(body, _ => "retry"));
+        await _sender.SyncAsync(_userId, Cancellation);
+        await _sender.SyncAsync(_userId, Cancellation);
+        Assert.Equal(2, _requests.Count);
+
+        _answer = (_, body) => (HttpStatusCode.OK, Answer(body, _ => "done"));
+        _time.Advance(TimeSpan.FromSeconds(2));
+        await _sender.SyncAsync(_userId, Cancellation);
+        Assert.Equal((false, 2), (Account.Import!.IsRunning, Account.Import.Added));
+    }
+
+    [Fact]
+    public async Task TriesAnImportAgainWithinSecondsAndThenTellsWhy()
+    {
+        var normal = _answer;
+        StartImport(1);
+        Queue(PlaybackEvent.Finished);
+        _answer = (_, _) => (HttpStatusCode.BadGateway, "");
+        foreach (var seconds in new[] { 2, 4, 8 })
+        {
+            Assert.Null(_sender.ImportProblem(_userId));
+            await _sender.SyncAsync(_userId, Cancellation);
+            _time.Advance(TimeSpan.FromSeconds(seconds));
+        }
+
+        Assert.Equal("502", _sender.ImportProblem(_userId));
+
+        // What was played live still waits longer, and does not hold up the import.
+        _answer = normal;
+        await _sender.SyncAsync(_userId, Cancellation);
+        Assert.Null(_sender.ImportProblem(_userId));
+        Assert.Equal((1, 1), (Account.Import!.Added, Account.Queue.Count));
+    }
+
+    [Fact]
+    public async Task ImportsWhatThePreviewFoundOnceConfirmed()
+    {
+        var plays = StartImport(4);
+        _accounts.Update(_userId, account => account with { Import = account.Import! with { IsPreview = true } });
+        string[] answers = ["unchanged", "done", "unmatched", "done"];
+        _answer = (_, body) => (HttpStatusCode.OK, Answer(body, id => answers[IdsIn(body).IndexOf(id)]));
+
+        await _sender.SyncAsync(_userId, Cancellation);
+        await _sender.SyncAsync(_userId, Cancellation);
+
+        Assert.Contains("importPreview", Assert.Single(_requests).Body, StringComparison.Ordinal);
+        var preview = OpenStore().Get(_userId).Import!;
+        Assert.Equal([plays[1], plays[3]], preview.New);
+        Assert.Equal((false, 0, 1), (preview.IsRunning, preview.Added, preview.Unchanged));
+
+        // The last one was marked as unplayed after the preview, and another one was played.
+        _accounts.Update(_userId, account => account with { Import = account.Import!.Confirm([.. plays[..3], new Play(Guid.NewGuid(), null)]) });
+        _answer = (_, body) => (HttpStatusCode.OK, Answer(body, _ => "done"));
+        await _sender.SyncAsync(_userId, Cancellation);
+
+        Assert.Single(IdsIn(_requests[1].Body));
+        Assert.Contains("\"imported\"", _requests[1].Body, StringComparison.Ordinal);
+        Assert.Equal((1, 1, false), (Account.Import!.Total, Account.Import.Added, Account.Import.IsRunning));
+    }
+
+    [Fact]
+    public async Task AnImportThatWasStoppedStaysStopped()
+    {
+        StartImport(600);
+        _answer = (_, body) =>
+        {
+            _accounts.Update(_userId, account => account with { Import = account.Import!.Stop() });
+            return (HttpStatusCode.OK, Answer(body, _ => "done"));
+        };
+
+        await _sender.SyncAsync(_userId, Cancellation);
+        await _sender.SyncAsync(_userId, Cancellation);
+
+        Assert.Single(_requests);
+        Assert.Equal((true, false, 500), (Account.Import!.IsStopped, Account.Import.IsRunning, Account.Import.Added));
+    }
+
+    [Fact]
+    public void ReadsAnAccountFromBeforeImports()
+    {
+        Queue(PlaybackEvent.Finished);
+        var file = Assert.Single(Directory.GetFiles(_folder));
+        var saved = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))!.AsObject();
+        Assert.True(saved.Remove("import"));
+        File.WriteAllText(file, saved.ToJsonString());
+
+        var reopened = OpenStore().Get(_userId);
+
+        Assert.Null(reopened.Import);
+        Assert.Single(reopened.Queue);
+    }
+
+    [Fact]
     public async Task RefreshesTheTokenBeforeItExpires()
     {
         _time.Advance(TimeSpan.FromMinutes(56));
@@ -198,6 +333,20 @@ public sealed class EventSenderTests : HttpMessageHandler, IDisposable
     }
 
     private AccountStore OpenStore() => new(_folder, NullLogger<AccountStore>.Instance);
+
+    private List<Play> StartImport(int count)
+    {
+        var plays = Enumerable.Range(0, count).Select(_ => new Play(Guid.NewGuid(), null)).ToList();
+        foreach (var (index, play) in plays.Index())
+        {
+            var movie = new Movie { Name = $"Movie {index}", ProductionYear = 1999 };
+            movie.SetProviderId(MetadataProvider.Tmdb, $"{index + 1}");
+            _library.GetItemById(play.ItemId).Returns(movie);
+        }
+
+        _accounts.Update(_userId, account => account with { Import = new Import(count, [.. plays]) });
+        return plays;
+    }
 
     private string Queue(string type)
     {

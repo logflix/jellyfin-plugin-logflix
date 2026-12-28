@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -5,16 +6,23 @@ using Microsoft.Extensions.Logging;
 namespace Jellyfin.Plugin.Logflix;
 
 /// <summary>Sends the queued events of every user, and keeps their sign-ins alive.</summary>
-public class EventSender(AccountStore accounts, LogflixClient client, TimeProvider time, ILogger<EventSender> logger) : BackgroundService
+public class EventSender(AccountStore accounts, LogflixClient client, UserLibrary library, TimeProvider time, ILogger<EventSender> logger) : BackgroundService
 {
-    /// <summary>The most events Logflix takes at once.</summary>
     private const int BatchSize = 50;
+
+    /// <summary>The most events Logflix takes at once.</summary>
+    private const int ImportBatchSize = 500;
+
+    /// <summary>The failed tries of an import after which the user is told, a few seconds in.</summary>
+    private const int QuietFailures = 3;
 
     private static readonly TimeSpan _checkEvery = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan _longestWait = TimeSpan.FromHours(1);
+    private static readonly TimeSpan _longestImportWait = TimeSpan.FromMinutes(1);
 
     private readonly SemaphoreSlim _wake = new(0, 1);
-    private readonly Dictionary<Guid, (int Failures, DateTimeOffset NextTry)> _waiting = [];
+    private readonly ConcurrentDictionary<Guid, Wait> _waiting = [];
+    private readonly ConcurrentDictionary<Guid, Wait> _importWaiting = [];
 
     /// <summary>Sends soon instead of at the next check. A user whose last try failed still waits.</summary>
     public void Wake()
@@ -29,6 +37,18 @@ public class EventSender(AccountStore accounts, LogflixClient client, TimeProvid
         }
     }
 
+    /// <summary>Why the import does not go on, or null while it does.</summary>
+    public string? ImportProblem(Guid userId) =>
+        _importWaiting.TryGetValue(userId, out var wait) && wait.Failures >= QuietFailures ? wait.Problem : null;
+
+    /// <summary>Sends soon for a user who asked for something, whatever happened before.</summary>
+    public void StartOver(Guid userId)
+    {
+        _waiting.TryRemove(userId, out _);
+        _importWaiting.TryRemove(userId, out _);
+        Wake();
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
@@ -38,38 +58,60 @@ public class EventSender(AccountStore accounts, LogflixClient client, TimeProvid
                 await SyncAsync(userId, stoppingToken).ConfigureAwait(false);
             }
 
-            await _wake.WaitAsync(_checkEvery, stoppingToken).ConfigureAwait(false);
+            // The user waits for an import, so its next try is not left for the next check.
+            var now = time.GetUtcNow();
+            var pause = accounts.UserIds
+                .Select(userId => _importWaiting.TryGetValue(userId, out var wait) ? wait.NextTry - now : _checkEvery)
+                .Append(_checkEvery)
+                .Min();
+            await _wake.WaitAsync(pause > TimeSpan.Zero ? pause : TimeSpan.Zero, stoppingToken).ConfigureAwait(false);
         }
     }
 
     internal async Task SyncAsync(Guid userId, CancellationToken cancellationToken)
     {
-        var (failures, nextTry) = _waiting.GetValueOrDefault(userId);
-        if (time.GetUtcNow() < nextTry)
+        await TryAsync(userId, _waiting, SendQueueAsync, failures => Doubled(TimeSpan.FromMinutes(1), failures, _longestWait), cancellationToken).ConfigureAwait(false);
+        await TryAsync(userId, _importWaiting, SendImportAsync, failures => Doubled(TimeSpan.FromSeconds(2), failures, _longestImportWait), cancellationToken).ConfigureAwait(false);
+    }
+
+    private static TimeSpan Doubled(TimeSpan first, int times, TimeSpan longest) =>
+        first * Math.Pow(2, Math.Min(times, 6)) is var wait && wait < longest ? wait : longest;
+
+    private async Task TryAsync(
+        Guid userId,
+        ConcurrentDictionary<Guid, Wait> waiting,
+        Func<Guid, CancellationToken, Task<bool>> send,
+        Func<int, TimeSpan> waitAfter,
+        CancellationToken cancellationToken)
+    {
+        var failures = 0;
+        if (waiting.TryGetValue(userId, out var last))
         {
-            return;
+            if (time.GetUtcNow() < last.NextTry)
+            {
+                return;
+            }
+
+            failures = last.Failures;
         }
 
-        bool complete;
+        var problem = "refused";
         try
         {
-            complete = await SendQueueAsync(userId, cancellationToken).ConfigureAwait(false);
+            if (await send(userId, cancellationToken).ConfigureAwait(false))
+            {
+                waiting.TryRemove(userId, out _);
+                return;
+            }
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             // All of them, because one that escapes would stop Jellyfin.
             logger.LogWarning(exception, "Could not sync user {UserId} with Logflix, and will try again", userId);
-            complete = false;
+            problem = exception is HttpRequestException { StatusCode: { } status } ? $"{(int)status}" : "unreachable";
         }
 
-        if (complete)
-        {
-            _waiting.Remove(userId);
-            return;
-        }
-
-        var wait = TimeSpan.FromMinutes(Math.Pow(2, Math.Min(failures, 6)));
-        _waiting[userId] = (failures + 1, time.GetUtcNow() + (wait < _longestWait ? wait : _longestWait));
+        waiting[userId] = new(failures + 1, time.GetUtcNow() + waitAfter(failures), problem);
     }
 
     /// <summary>Returns whether nothing is left to try again.</summary>
@@ -83,15 +125,8 @@ public class EventSender(AccountStore accounts, LogflixClient client, TimeProvid
                 return true;
             }
 
-            IReadOnlyDictionary<string, string> statuses;
-            try
+            if (await SendAsync(userId, signIn, batch, cancellationToken).ConfigureAwait(false) is not { } statuses)
             {
-                statuses = await client.SendAsync(signIn, batch, cancellationToken).ConfigureAwait(false);
-            }
-            catch (HttpRequestException exception) when (exception.StatusCode == HttpStatusCode.Unauthorized)
-            {
-                // Revoked, or the user is banned for now. The next try asks for a new token, which tells.
-                accounts.Update(userId, account => account.SignIn == signIn ? account with { SignIn = signIn with { ExpiresAt = default } } : account);
                 return false;
             }
 
@@ -111,6 +146,69 @@ public class EventSender(AccountStore accounts, LogflixClient client, TimeProvid
         return true;
     }
 
+    /// <summary>Sends a part of the user's import, so that what they and others play meanwhile does not wait for all of it.</summary>
+    private async Task<bool> SendImportAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        if (accounts.Get(userId).Import is not { IsRunning: true } import
+            || await GetFreshSignInAsync(userId, cancellationToken).ConfigureAwait(false) is not { } signIn)
+        {
+            return true;
+        }
+
+        var batch = import.Remaining.Take(ImportBatchSize)
+            .Select(play => (Play: play, Events: library.Find(play.ItemId) is { } item ? EventMapper.FromPlay(item, play.At, import.IsPreview).ToList() : []))
+            .ToList();
+        var statuses = new Dictionary<string, string>();
+        // More than one part only when files hold several episodes.
+        foreach (var events in batch.SelectMany(play => play.Events).Chunk(ImportBatchSize))
+        {
+            if (await SendAsync(userId, signIn, events, cancellationToken).ConfigureAwait(false) is not { } answered)
+            {
+                return false;
+            }
+
+            foreach (var (id, status) in answered)
+            {
+                statuses[id] = status;
+            }
+        }
+
+        var sent = batch
+            .Select(play => (play.Play, StatusOf(play.Events.Select(played => statuses.GetValueOrDefault(played.Id, "retry")))))
+            .ToList();
+        accounts.Update(userId, account =>
+            account.Import == import ? account with { Import = import.After(sent) }
+            // The user stopped it meanwhile, but these did arrive.
+            : account.Import == import.Stop() ? account with { Import = import.After(sent).Stop() }
+            : account);
+        if (accounts.Get(userId).Import is { IsRunning: true })
+        {
+            Wake();
+        }
+
+        // Titles that Logflix refuses must not hold up the others, so it waits only when a whole part was refused.
+        return sent.Any(play => play.Item2 != "retry");
+    }
+
+    /// <summary>One status for a file with several episodes: the one that matters most to the user.</summary>
+    private static string? StatusOf(IEnumerable<string> statuses) =>
+        statuses.MinBy(status => Array.IndexOf(["retry", "done", "unmatched", "invalid", "unchanged"], status));
+
+    /// <summary>Returns null when Logflix refuses the token.</summary>
+    private async Task<IReadOnlyDictionary<string, string>?> SendAsync(Guid userId, SignIn signIn, IEnumerable<PlaybackEvent> events, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await client.SendAsync(signIn, events, cancellationToken).ConfigureAwait(false);
+        }
+        catch (HttpRequestException exception) when (exception.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            // Revoked, or the user is banned for now. The next try asks for a new token, which tells.
+            accounts.Update(userId, account => account.SignIn == signIn ? account with { SignIn = signIn with { ExpiresAt = default } } : account);
+            return null;
+        }
+    }
+
     /// <summary>Whether an event needs no second try.</summary>
     private static bool IsSettled(PlaybackEvent sent, IReadOnlyDictionary<string, string> statuses, IEnumerable<PlaybackEvent> later) =>
         statuses.GetValueOrDefault(sent.Id, "retry") != "retry"
@@ -119,13 +217,14 @@ public class EventSender(AccountStore accounts, LogflixClient client, TimeProvid
 
     private async Task<SignIn?> GetFreshSignInAsync(Guid userId, CancellationToken cancellationToken)
     {
-        if (accounts.Get(userId).SignIn is not { } signIn)
+        var (current, queue, import) = accounts.Get(userId);
+        if (current is not { } signIn)
         {
             return null;
         }
 
         var now = time.GetUtcNow();
-        var isNeeded = !accounts.Get(userId).Queue.IsEmpty && signIn.ExpiresAt - now < TimeSpan.FromMinutes(5);
+        var isNeeded = (!queue.IsEmpty || import is { IsRunning: true }) && signIn.ExpiresAt - now < TimeSpan.FromMinutes(5);
         // Logflix ends a sign-in that is not renewed for 30 days, also when nothing is played.
         if (!isNeeded && now - signIn.RefreshedAt < TimeSpan.FromDays(1))
         {
@@ -146,6 +245,8 @@ public class EventSender(AccountStore accounts, LogflixClient client, TimeProvid
             return null;
         }
     }
+
+    private record Wait(int Failures, DateTimeOffset NextTry, string Problem);
 
     public override void Dispose()
     {
