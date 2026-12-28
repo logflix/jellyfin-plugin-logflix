@@ -2,6 +2,7 @@
   <div data-role="content">
     <div class="content-primary">
       <h1>Logflix</h1>
+      <p><span data-text="ownPage"></span> <a class="button-link" id="logflixPage" target="_blank"></a></p>
       <form onsubmit="return false;">
         <div class="selectContainer">
           <select is="emby-select" id="logflixUser" data-label="user"></select>
@@ -59,6 +60,7 @@
       const pluginId = "ec717851-2e41-4d8d-b417-60f3e6bf267e";
       const texts = {
         en: {
+          ownPage: "Users can connect and set up their own account on this page:",
           user: "Jellyfin user",
           loggedOut: "This user is not logged in to Logflix.",
           logIn: "Log in",
@@ -82,6 +84,7 @@
           unreachable: "Could not log in to Logflix. Check its address and the Jellyfin log.",
         },
         "pt-br": {
+          ownPage: "Os usuários podem conectar e configurar a própria conta nesta página:",
           user: "Usuário do Jellyfin",
           loggedOut: "Este usuário não está conectado ao Logflix.",
           logIn: "Entrar",
@@ -115,10 +118,12 @@
       for (const element of page.querySelectorAll("[data-text]")) element.textContent = text[element.dataset.text];
       for (const element of page.querySelectorAll("[data-label]")) element.setAttribute("label", text[element.dataset.label]);
 
+      find("Page").href = find("Page").textContent = ApiClient.getUrl("logflix");
+
       const request = (type, path = "") =>
         ApiClient.ajax({
           type,
-          url: ApiClient.getUrl("Logflix/Users/" + find("User").value + path),
+          url: ApiClient.getUrl("logflix/Users/" + find("User").value + path),
           dataType: type === "GET" ? "json" : undefined,
         });
 
@@ -133,7 +138,7 @@
       async function showStatus() {
         clearTimeout(timer);
         const userId = find("User").value;
-        const { IsLinked, Unsent, Login } = await request("GET");
+        const { IsLinked, Unsent, Login } = await request("GET", "/Login");
         if (userId !== find("User").value) return;
 
         const shown = Login.Code ? "waiting" : IsLinked ? "linked" : "loggedOut";
@@ -221,7 +226,7 @@
           await save();
           const { Problem } = await ApiClient.ajax({
             type: "POST",
-            url: ApiClient.getUrl("Logflix/Users/" + find("User").value + "/Login"),
+            url: ApiClient.getUrl("logflix/Users/" + find("User").value + "/Login"),
             dataType: "json",
           });
           await showStatus();
