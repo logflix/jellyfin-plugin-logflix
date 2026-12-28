@@ -7,6 +7,9 @@ public class PluginConfiguration : BasePluginConfiguration
 {
     public string ServerUrl { get; set; } = "https://logflix.eu";
 
+    /// <summary>Whether the web app shows Logflix in the menu of each user.</summary>
+    public bool ShowMenuEntry { get; set; } = true;
+
     public UserOptions[] Users { get; set; } = [];
 
     public UserOptions OptionsOf(Guid userId) =>

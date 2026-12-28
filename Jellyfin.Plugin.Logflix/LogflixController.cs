@@ -10,16 +10,32 @@ using Microsoft.AspNetCore.Mvc.Filters;
 namespace Jellyfin.Plugin.Logflix;
 
 /// <summary>
-/// The page where users connect their own account. Jellyfin opens the settings page of a plugin
-/// for administrators only. This one holds nothing personal, and asks for the rest with the token
-/// that Jellyfin's web app keeps in the browser.
+/// Where users connect their own account: a dialog in Jellyfin's web app, and a page for when that is
+/// not there. Jellyfin opens the settings page of a plugin for administrators only. These files hold
+/// nothing personal, and ask for the rest with the token that the web app keeps in the browser.
 /// </summary>
+/// <remarks>No copies are kept, so that an update of the plugin never mixes old and new files.</remarks>
+[ResponseCache(NoStore = true)]
 [Route("logflix")]
 public class AccountPageController : ControllerBase
 {
     [HttpGet]
-    public FileStreamResult Get() =>
-        File(typeof(Plugin).Assembly.GetManifestResourceStream($"{typeof(Plugin).Namespace}.Configuration.account.html")!, "text/html; charset=utf-8");
+    public FileStreamResult Get() => Embedded("account.html", "text/html; charset=utf-8");
+
+    /// <summary>The script that <see cref="MenuEntryFilter"/> adds to the web app.</summary>
+    [HttpGet("menu.js")]
+    public FileStreamResult GetMenuEntry() => Embedded("menu.js", "text/javascript; charset=utf-8");
+
+    /// <summary>The form that the dialog and the page share.</summary>
+    [HttpGet("account.js")]
+    public FileStreamResult GetForm() => Embedded("account.js", "text/javascript; charset=utf-8");
+
+    /// <summary>The icon of Logflix itself.</summary>
+    [HttpGet("icon.svg")]
+    public FileStreamResult GetIcon() => Embedded("icon.svg", "image/svg+xml");
+
+    private FileStreamResult Embedded(string name, string type) =>
+        File(typeof(Plugin).Assembly.GetManifestResourceStream($"{typeof(Plugin).Namespace}.Configuration.{name}")!, type);
 }
 
 /// <summary>Lets administrators use an action for others too, because the settings page needs it.</summary>
@@ -48,10 +64,11 @@ public sealed class OwnAccountAttribute : Attribute, IAuthorizationFilter
 
 public record Library(Guid Id, string Name);
 
+/// <param name="ServerUrl">The Logflix the user is logged in to, or would log in to.</param>
 /// <param name="IsLinked">Whether the user is logged in to Logflix.</param>
 /// <param name="Unsent">How many events wait to be sent.</param>
 /// <param name="Libraries">The libraries the user can leave out.</param>
-public record UserStatus(bool IsLinked, int Unsent, LoginState Login, UserOptions Options, IEnumerable<Library> Libraries);
+public record UserStatus(string ServerUrl, bool IsLinked, int Unsent, LoginState Login, UserOptions Options, IEnumerable<Library> Libraries);
 
 /// <param name="IsLinked">Whether the user is logged in to Logflix.</param>
 /// <param name="Unsent">How many events wait to be sent, which logging out would lose.</param>
@@ -75,7 +92,8 @@ public class LogflixController(AccountStore accounts, LoginService logins, IUser
         }
 
         var account = accounts.Get(userId);
-        return new UserStatus(account.SignIn is not null, account.Queue.Count, logins.Get(userId), Plugin.Instance.Configuration.OptionsOf(userId), libraries);
+        var configuration = Plugin.Instance.Configuration;
+        return new UserStatus(account.SignIn?.ServerUrl ?? configuration.ServerUrl, account.SignIn is not null, account.Queue.Count, logins.Get(userId), configuration.OptionsOf(userId), libraries);
     }
 
     [HttpPut("Options")]

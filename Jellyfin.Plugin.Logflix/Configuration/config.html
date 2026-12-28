@@ -47,6 +47,10 @@
             <input is="emby-input" type="url" id="logflixServer" required data-label="address" />
             <div class="fieldDescription" data-text="addressHelp"></div>
           </div>
+          <label class="emby-checkbox-label">
+            <input is="emby-checkbox" type="checkbox" id="logflixMenuEntry" />
+            <span data-text="menuEntry"></span>
+          </label>
         </div>
 
         <button is="emby-button" type="submit" class="raised button-submit block"><span data-text="save"></span></button>
@@ -78,6 +82,7 @@
           server: "Server",
           address: "Logflix address",
           addressHelp: "For all users. Someone who is logged in stays on the address they logged in to.",
+          menuEntry: "Show Logflix in the menu of each user in the web app",
           save: "Save",
           denied: "The code was denied.",
           expired: "The code expired. Log in again to get a new one.",
@@ -102,6 +107,7 @@
           server: "Servidor",
           address: "Endereço do Logflix",
           addressHelp: "Para todos os usuários. Quem já entrou continua no endereço em que entrou.",
+          menuEntry: "Mostrar o Logflix no menu de cada usuário no aplicativo web",
           save: "Salvar",
           denied: "O código foi recusado.",
           expired: "O código expirou. Entre de novo para receber outro.",
@@ -158,6 +164,7 @@
         const configuration = await ApiClient.getPluginConfiguration(pluginId);
         const options = optionsOf(configuration, find("User").value);
         find("Server").value = configuration.ServerUrl;
+        find("MenuEntry").checked = configuration.ShowMenuEntry;
         find("Movies").checked = options.SyncMovies;
         find("Shows").checked = options.SyncShows;
         for (const library of find("Libraries").querySelectorAll("input"))
@@ -189,6 +196,7 @@
         const configuration = await ApiClient.getPluginConfiguration(pluginId);
         const userId = find("User").value;
         configuration.ServerUrl = find("Server").value.trim();
+        configuration.ShowMenuEntry = find("MenuEntry").checked;
         configuration.Users = configuration.Users.filter((user) => user.UserId !== userId).concat({
           UserId: userId,
           SyncMovies: find("Movies").checked,

@@ -1,216 +1,23 @@
-<!doctype html>
-<html lang="en">
+<!DOCTYPE html>
+<html>
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Logflix</title>
+    <link rel="icon" href="logflix/icon.svg" />
     <style>
-      :root { color-scheme: light dark; font: 1rem/1.5 system-ui, sans-serif; accent-color: #00a4dc; }
-      body { max-width: 32rem; margin: 0 auto; padding: 2rem 1rem; }
-      [hidden] { display: none; }
-      label { display: block; padding: 0.25rem 0; }
-      fieldset { margin: 1.5rem 0; padding: 0; border: 0; }
-      legend { padding: 0; font-weight: 600; }
-      button { padding: 0.6rem 1.2rem; font: inherit; cursor: pointer; }
-      #code { font-size: 2rem; letter-spacing: 0.15em; }
+      :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+      body { max-width: 32rem; margin: 3rem auto; padding: 0 1rem; }
+      h1 img { width: 1.2em; height: 1.2em; vertical-align: -0.2em; }
     </style>
   </head>
   <body>
-    <h1>Logflix</h1>
-    <p id="message" role="status"></p>
-
-    <section data-show="signedOut" hidden>
-      <p><span data-text="signedOut"></span> <a href="web/" data-text="openJellyfin"></a></p>
-    </section>
-
-    <main hidden>
-      <section data-show="loggedOut" hidden>
-        <p data-text="loggedOut"></p>
-        <button type="button" id="logIn" data-text="logIn"></button>
-      </section>
-
-      <section data-show="waiting" hidden>
-        <p><span data-text="openAddress"></span> <a id="address" target="_blank" rel="noopener noreferrer"></a></p>
-        <p id="code"></p>
-        <p data-text="waiting"></p>
-        <button type="button" data-log-out data-text="cancel"></button>
-      </section>
-
-      <section data-show="linked" hidden>
-        <p data-text="linked"></p>
-        <p id="unsent"></p>
-        <button type="button" data-log-out data-text="logOut"></button>
-      </section>
-
-      <form>
-        <fieldset>
-          <legend data-text="sync"></legend>
-          <label><input type="checkbox" id="movies" /> <span data-text="movies"></span></label>
-          <label><input type="checkbox" id="shows" /> <span data-text="shows"></span></label>
-        </fieldset>
-        <fieldset>
-          <legend data-text="excluded"></legend>
-          <div id="libraries"></div>
-        </fieldset>
-        <button data-text="save"></button>
-      </form>
-    </main>
-
+    <h1><img src="logflix/icon.svg" alt="" /> Logflix</h1>
+    <main></main>
     <script type="module">
-      const texts = {
-        en: {
-          signedOut: "Sign in to Jellyfin in this browser, then come back to this page.",
-          openJellyfin: "Open Jellyfin",
-          loggedOut: "Connect your Logflix account to sync what you watch.",
-          logIn: "Log in",
-          openAddress: "To log in, open this address and allow the code:",
-          waiting: "This page updates once you allow the code.",
-          cancel: "Cancel",
-          linked: "You are logged in to Logflix.",
-          logOut: "Log out",
-          logOutConfirm: "Log out? What was not sent yet will be lost.",
-          unsent: "Waiting to be sent:",
-          sync: "What to sync",
-          movies: "Movies",
-          shows: "Shows",
-          excluded: "Libraries to leave out",
-          save: "Save",
-          saved: "Saved.",
-          denied: "The code was denied.",
-          expired: "The code expired. Log in again to get a new one.",
-          unreachable: "Could not reach Logflix. Try again later.",
-          failed: "Something went wrong. Reload the page to try again.",
-        },
-        pt: {
-          signedOut: "Entre no Jellyfin neste navegador e depois volte a esta página.",
-          openJellyfin: "Abrir o Jellyfin",
-          loggedOut: "Conecte sua conta do Logflix para sincronizar o que você assiste.",
-          logIn: "Entrar",
-          openAddress: "Para entrar, abra este endereço e autorize o código:",
-          waiting: "Esta página é atualizada assim que você autorizar o código.",
-          cancel: "Cancelar",
-          linked: "Você está conectado ao Logflix.",
-          logOut: "Sair",
-          logOutConfirm: "Sair? O que ainda não foi enviado será perdido.",
-          unsent: "Aguardando envio:",
-          sync: "O que sincronizar",
-          movies: "Filmes",
-          shows: "Séries",
-          excluded: "Bibliotecas a ignorar",
-          save: "Salvar",
-          saved: "Salvo.",
-          denied: "O código foi recusado.",
-          expired: "O código expirou. Entre de novo para receber outro.",
-          unreachable: "Não foi possível acessar o Logflix. Tente de novo mais tarde.",
-          failed: "Algo deu errado. Recarregue a página para tentar de novo.",
-        },
-      };
-      const language = navigator.language.startsWith("pt") ? "pt" : "en";
-      const text = texts[language];
-      const find = (selector) => document.querySelector(selector);
-      let timer;
-
-      document.documentElement.lang = language === "pt" ? "pt-BR" : "en";
-      for (const element of document.querySelectorAll("[data-text]")) element.textContent = text[element.dataset.text];
-
-      /** The session that Jellyfin's web app keeps in this browser for this server. */
-      async function findSession() {
-        const { Servers = [] } = JSON.parse(localStorage.getItem("jellyfin_credentials")) ?? {};
-        const info = await (await fetch("System/Info/Public")).json();
-        const id = info.Id ?? info.id;
-        return Servers.find((server) => server.Id === id && server.AccessToken);
-      }
-
-      async function request(method, path = "", body) {
-        const session = await findSession();
-        const response = session
-          ? await fetch(`logflix/Users/${session.UserId}${path}`, {
-              method,
-              headers: { Authorization: `MediaBrowser Token="${session.AccessToken}"`, "Content-Type": "application/json" },
-              body: body && JSON.stringify(body),
-            })
-          : { status: 401 };
-        if (response.status === 401) {
-          show("signedOut");
-          return null;
-        }
-        if (!response.ok) throw new Error(`Jellyfin answered ${response.status}`);
-        return response.status === 204 ? null : response.json();
-      }
-
-      function show(name) {
-        find("main").hidden = name === "signedOut";
-        for (const section of document.querySelectorAll("[data-show]")) section.hidden = section.dataset.show !== name;
-      }
-
-      async function showStatus() {
-        clearTimeout(timer);
-        const status = await request("GET");
-        if (!status) return null;
-        const { IsLinked, Unsent, Login } = status;
-        find("#message").textContent = text[Login.Problem] ?? "";
-        find("#code").textContent = Login.Code ?? "";
-        find("#address").textContent = Login.Address ?? "";
-        find("#address").href = Login.AddressWithCode ?? "";
-        find("#unsent").textContent = Unsent ? `${text.unsent} ${Unsent}` : "";
-        show(Login.Code ? "waiting" : IsLinked ? "linked" : "loggedOut");
-        if (Login.Code) timer = setTimeout(run(showStatus), 2000);
-        return status;
-      }
-
-      async function start() {
-        const status = await showStatus();
-        if (!status) return;
-        const { Options, Libraries } = status;
-        find("#movies").checked = Options.SyncMovies;
-        find("#shows").checked = Options.SyncShows;
-        find("#libraries").replaceChildren(
-          ...Libraries.map(({ Id, Name }) => {
-            const box = Object.assign(document.createElement("input"), {
-              type: "checkbox",
-              value: Id,
-              checked: Options.ExcludedLibraries.includes(Id),
-            });
-            const label = document.createElement("label");
-            label.append(box, ` ${Name}`);
-            return label;
-          }),
-        );
-      }
-
-      const run = (action) => async () => {
-        try {
-          await action();
-        } catch (error) {
-          console.error(error);
-          find("#message").textContent = text.failed;
-        }
-      };
-
-      find("#logIn").addEventListener("click", run(async () => {
-        const login = await request("POST", "/Login");
-        await showStatus();
-        if (login?.Problem) find("#message").textContent = text[login.Problem];
-      }));
-      for (const button of document.querySelectorAll("[data-log-out]"))
-        button.addEventListener("click", run(async () => {
-          if (find("#unsent").textContent && !confirm(text.logOutConfirm)) return;
-          await request("DELETE", "/Login");
-          await showStatus();
-        }));
-      find("form").addEventListener("submit", (event) => {
-        event.preventDefault();
-        run(async () => {
-          await request("PUT", "/Options", {
-            SyncMovies: find("#movies").checked,
-            SyncShows: find("#shows").checked,
-            ExcludedLibraries: [...document.querySelectorAll("#libraries :checked")].map((box) => box.value),
-          });
-          find("#message").textContent = text.saved;
-        })();
-      });
-
-      await run(start)();
+      document.documentElement.lang = navigator.language.startsWith("pt") ? "pt-BR" : "en";
+      const { showAccount } = await import("./logflix/account.js");
+      await showAccount(document.querySelector("main"));
     </script>
   </body>
 </html>

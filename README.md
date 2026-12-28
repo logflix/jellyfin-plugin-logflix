@@ -36,17 +36,15 @@ To update, stop Jellyfin, replace the file and start Jellyfin again.
 
 Each user connects their own account. They don't need to be an administrator:
 
-1. Sign in to Jellyfin in a browser, then open `/logflix` on the same server, such as `https://jellyfin.example/logflix`.
+1. In Jellyfin's web app, open the menu under your picture and select **Logflix**. A dialog opens.
 2. Select **Log in**, open the address it shows, and allow the code with your Logflix account. The code lasts 30 minutes.
 3. Choose whether to sync movies and shows, and which libraries to leave out.
 
 Administrators can do the same for any user under **Dashboard → Plugins → Logflix**.
 
-Jellyfin has no menu entry for a page like this, so send your users the address. You can also add it to the menu of the web app, in the `config.json` of its folder. An update of Jellyfin can replace that file.
+The menu entry shows in a browser and in apps that load the web app from your server. Apps with an interface of their own, such as most TV apps, don't show it. The same options are at `/logflix` on your server, such as `https://jellyfin.example/logflix`, after signing in to Jellyfin in that browser.
 
-```json
-"menuLinks": [{ "name": "Logflix", "icon": "sync", "url": "/logflix" }]
-```
+Jellyfin has no official way for a plugin to add to that menu. This one adds a small script to the web app as the server sends it, and changes no files. An update of Jellyfin can make the entry disappear, but the address keeps working. To remove the entry, turn it off under **Dashboard → Plugins → Logflix**.
 
 The plugin keeps each user's sign-in in the `Jellyfin.Plugin.Logflix/accounts` folder next to it. Anyone who can read that folder can add to their Logflix history. Logging out forgets the sign-in on this server. To end it everywhere, disconnect the plugin in Logflix.
 

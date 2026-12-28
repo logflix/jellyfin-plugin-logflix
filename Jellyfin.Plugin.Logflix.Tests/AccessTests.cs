@@ -65,8 +65,11 @@ public class AccessTests
     {
         Assert.Equal("logflix", typeof(AccountPageController).GetCustomAttributes(typeof(RouteAttribute), true).Cast<RouteAttribute>().Single().Template);
 
-        using var page = new AccountPageController().Get().FileStream;
-
-        Assert.True(page.Length > 0);
+        var files = new AccountPageController();
+        Assert.All([files.Get(), files.GetMenuEntry(), files.GetForm(), files.GetIcon()], file =>
+        {
+            using var stream = file.FileStream;
+            Assert.True(stream.Length > 0);
+        });
     }
 }
