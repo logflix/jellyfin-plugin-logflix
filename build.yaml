@@ -12,7 +12,7 @@ description: >
   mark what you watched on Logflix as played, and show your watchlist as a
   playlist.
 category: "General"
-imageUrl: "https://logflix.eu/favicon.svg"
+imageUrl: "https://raw.githubusercontent.com/logflix/jellyfin-plugin-logflix/main/catalogue.svg"
 artifacts:
   - "Jellyfin.Plugin.Logflix.dll"
 changelog: |-
