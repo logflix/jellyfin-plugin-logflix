@@ -67,7 +67,7 @@ public sealed class LoginService(AccountStore accounts, LogflixClient client, Ev
                     if (!waiting.IsCancellationRequested)
                     {
                         accounts.Update(userId, account => account with { SignIn = signIn });
-                        sender.Wake();
+                        sender.StartOver(userId);
                     }
 
                     problem = null;

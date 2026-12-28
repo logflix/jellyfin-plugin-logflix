@@ -19,6 +19,10 @@ public record PlaybackEvent
 
     public required MediaItem Item { get; init; }
 
+    /// <summary>What the plugin calls the title in the user's status. Logflix does not get it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Name { get; init; }
+
     /// <summary>When it happened, in the server's local time: Logflix takes the diary's day from it. Null only for an import without a date.</summary>
     public required DateTimeOffset? At { get; init; }
 

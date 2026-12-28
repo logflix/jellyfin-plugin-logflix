@@ -62,10 +62,12 @@ public sealed class OwnAccountAttribute : Attribute, IAuthorizationFilter
 
 /// <param name="ServerUrl">The Logflix the user is logged in to, or would log in to.</param>
 /// <param name="IsLinked">Whether the user is logged in to Logflix.</param>
+/// <param name="IsRevoked">Whether Logflix ended the user's sign-in, so that they have to log in again.</param>
+/// <param name="IsFailing">Whether the last try to send did not work.</param>
 /// <param name="Unsent">How many events wait to be sent.</param>
 /// <param name="Import">The import that runs, or the result of the last one.</param>
 /// <param name="Libraries">The libraries the user can leave out.</param>
-public record UserStatus(string ServerUrl, bool IsLinked, int Unsent, ImportStatus? Import, LoginState Login, UserOptions Options, IEnumerable<Library> Libraries);
+public record UserStatus(string ServerUrl, bool IsLinked, bool IsRevoked, bool IsFailing, int Unsent, LastSent? LastSent, ImportStatus? Import, LoginState Login, UserOptions Options, IEnumerable<Library> Libraries);
 
 /// <summary>An import without its lists of items, which can be long.</summary>
 /// <param name="Problem">Why it does not go on: "unreachable", "refused", or the status Logflix answered with.</param>
@@ -105,7 +107,11 @@ public class LogflixController(AccountStore accounts, LoginService logins, Event
         return new UserStatus(
             account.SignIn?.ServerUrl ?? configuration.ServerUrl,
             IsLinked: account.SignIn is not null,
+            // Logging out removes the account.
+            IsRevoked: account.SignIn is null && accounts.UserIds.Contains(userId),
+            sender.IsFailing(userId),
             account.Queue.Count,
+            account.LastSent,
             StatusOf(account.Import, sender.ImportProblem(userId)),
             logins.Get(userId),
             configuration.OptionsOf(userId),

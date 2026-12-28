@@ -37,6 +37,9 @@ public class EventSender(AccountStore accounts, LogflixClient client, UserLibrar
         }
     }
 
+    /// <summary>Whether the last try did not send everything, so that another one follows.</summary>
+    public bool IsFailing(Guid userId) => _waiting.ContainsKey(userId);
+
     /// <summary>Why the import does not go on, or null while it does.</summary>
     public string? ImportProblem(Guid userId) =>
         _importWaiting.TryGetValue(userId, out var wait) && wait.Failures >= QuietFailures ? wait.Problem : null;
@@ -131,7 +134,13 @@ public class EventSender(AccountStore accounts, LogflixClient client, UserLibrar
             }
 
             var settled = batch.Where((sent, index) => IsSettled(sent, statuses, batch.Skip(index + 1))).Select(sent => sent.Id).ToHashSet();
-            accounts.Update(userId, account => account with { Queue = account.Queue.RemoveAll(queued => settled.Contains(queued.Id)) });
+            var name = batch.LastOrDefault(sent => statuses.GetValueOrDefault(sent.Id) == "done")?.Name;
+            accounts.Update(userId, account => account with
+            {
+                Queue = account.Queue.RemoveAll(queued => settled.Contains(queued.Id)),
+                // Nothing is kept for a user who logged out meanwhile.
+                LastSent = name is null || account.SignIn is null ? account.LastSent : new LastSent(name, time.GetUtcNow()),
+            });
             foreach (var refused in batch.Where(sent => statuses.GetValueOrDefault(sent.Id) is "unmatched" or "invalid"))
             {
                 logger.LogWarning("Logflix does not know the title of a {Type} event, so it is dropped: {Item}", refused.Type, refused.Item);
@@ -217,7 +226,7 @@ public class EventSender(AccountStore accounts, LogflixClient client, UserLibrar
 
     private async Task<SignIn?> GetFreshSignInAsync(Guid userId, CancellationToken cancellationToken)
     {
-        var (current, queue, import) = accounts.Get(userId);
+        var (current, queue, import, _) = accounts.Get(userId);
         if (current is not { } signIn)
         {
             return null;

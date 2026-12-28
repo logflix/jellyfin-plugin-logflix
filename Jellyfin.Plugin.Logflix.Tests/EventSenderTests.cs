@@ -256,6 +256,55 @@ public sealed class EventSenderTests : HttpMessageHandler, IDisposable
     }
 
     [Fact]
+    public async Task RemembersTheLastTitleLogflixTook()
+    {
+        Queue(PlaybackEvent.Finished, "Alien (1979)");
+        var unknown = Queue(PlaybackEvent.Finished, "Holiday 2019");
+        _answer = (_, body) => (HttpStatusCode.OK, Answer(body, id => id == unknown ? "unmatched" : "done"));
+
+        await _sender.SyncAsync(_userId, Cancellation);
+
+        Assert.Equal(new LastSent("Alien (1979)", _time.GetUtcNow()), OpenStore().Get(_userId).LastSent);
+        Assert.DoesNotContain("Alien", _requests[0].Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task KeepsNothingForAUserWhoLogsOutMeanwhile()
+    {
+        Queue(PlaybackEvent.Finished, "Alien (1979)");
+        _answer = (_, body) =>
+        {
+            _accounts.Remove(_userId);
+            return (HttpStatusCode.OK, Answer(body, _ => "done"));
+        };
+
+        await _sender.SyncAsync(_userId, Cancellation);
+
+        Assert.Empty(_accounts.UserIds);
+    }
+
+    [Fact]
+    public async Task IsFailingUntilATryWorksOrTheUserLogsInAgain()
+    {
+        var normal = _answer;
+        Queue(PlaybackEvent.Finished);
+        _answer = (_, _) => (HttpStatusCode.BadGateway, "");
+        await _sender.SyncAsync(_userId, Cancellation);
+        Assert.True(_sender.IsFailing(_userId));
+
+        _answer = normal;
+        _time.Advance(TimeSpan.FromMinutes(1));
+        await _sender.SyncAsync(_userId, Cancellation);
+        Assert.False(_sender.IsFailing(_userId));
+
+        Queue(PlaybackEvent.Finished);
+        _answer = (_, _) => (HttpStatusCode.BadGateway, "");
+        await _sender.SyncAsync(_userId, Cancellation);
+        _sender.StartOver(_userId);
+        Assert.False(_sender.IsFailing(_userId));
+    }
+
+    [Fact]
     public async Task RefreshesTheTokenBeforeItExpires()
     {
         _time.Advance(TimeSpan.FromMinutes(56));
@@ -348,9 +397,9 @@ public sealed class EventSenderTests : HttpMessageHandler, IDisposable
         return plays;
     }
 
-    private string Queue(string type)
+    private string Queue(string type, string? name = null)
     {
-        var queued = new PlaybackEvent { Type = type, Item = _movie, At = _time.GetUtcNow() };
+        var queued = new PlaybackEvent { Type = type, Item = _movie, Name = name, At = _time.GetUtcNow() };
         _accounts.Update(_userId, account => account with { Queue = account.Queue.Add(queued) });
         return queued.Id;
     }

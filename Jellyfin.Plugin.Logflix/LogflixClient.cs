@@ -42,7 +42,7 @@ public class LogflixClient(IHttpClientFactory httpClientFactory, TimeProvider ti
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, AddressOf(signIn.ServerUrl, "api/playback"));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", signIn.AccessToken);
-        request.Content = JsonContent.Create(new { events }, options: JsonSerializerOptions.Web);
+        request.Content = JsonContent.Create(new { events = events.Select(sent => sent with { Name = null }) }, options: JsonSerializerOptions.Web);
         using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
         var answer = await response.Content.ReadFromJsonAsync<Answer>(cancellationToken).ConfigureAwait(false);

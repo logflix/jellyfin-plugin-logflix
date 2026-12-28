@@ -10,7 +10,7 @@ Sends what you watch in [Jellyfin](https://jellyfin.org) to your [Logflix](https
 
 Under **Import what you already watched**, you can also send what Jellyfin already has as played. The plugin first checks what is new for Logflix, and shows you the list before it adds anything. Each title goes to your diary on the day you last played it, unless Jellyfin does not know the day or you marked it by hand together with others. What you already watched in Logflix stays as it is, so you can import again at any time.
 
-If Logflix cannot be reached, the plugin keeps what it has to send and tries again later, also after a restart.
+If Logflix cannot be reached, the plugin keeps what it has to send and tries again later, also after a restart. Your Logflix dialog shows the last title sent, how many wait, and what went wrong if sending does not work.
 
 Titles are matched by their TMDB ID, or else by their IMDb or TVDB ID. For episodes, the show's IDs with a season and episode number are enough.
 

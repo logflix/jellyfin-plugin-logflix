@@ -42,11 +42,21 @@ public static partial class EventMapper
     public static IEnumerable<PlaybackEvent> FromPlay(BaseItem item, DateTimeOffset? at, bool isPreview) =>
         EventsFor(isPreview ? PlaybackEvent.ImportPreview : PlaybackEvent.Imported, item, at);
 
+    /// <summary>What to call an item in the user's status, such as "Severance S01E02".</summary>
+    private static string NameOf(BaseItem item) =>
+        item switch
+        {
+            Episode { ParentIndexNumber: { } season, IndexNumber: { } number } episode => $"{episode.SeriesName} S{season:00}E{number:00}",
+            Episode episode => $"{episode.SeriesName}: {episode.Name}",
+            { ProductionYear: { } year } => $"{item.Name} ({year})",
+            _ => item.Name,
+        };
+
     private static IEnumerable<PlaybackEvent> EventsFor(string type, BaseItem item, DateTimeOffset? at) =>
         // Only a heart says something about a show as a whole.
         item is Series && type != PlaybackEvent.Favorite
             ? []
-            : Describe(item).Select(described => new PlaybackEvent { Type = type, Item = described, At = at });
+            : Describe(item).Select(described => new PlaybackEvent { Type = type, Item = described, Name = NameOf(item), At = at });
 
     private static IEnumerable<MediaItem> Describe(BaseItem item)
     {

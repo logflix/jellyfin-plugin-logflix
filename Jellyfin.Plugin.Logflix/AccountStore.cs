@@ -8,11 +8,14 @@ namespace Jellyfin.Plugin.Logflix;
 /// <param name="ServerUrl">The Logflix it is for. The tokens are never sent anywhere else.</param>
 public record SignIn(string ServerUrl, string AccessToken, string RefreshToken, DateTimeOffset RefreshedAt, DateTimeOffset ExpiresAt);
 
+/// <summary>The last title that Logflix took, and when.</summary>
+public record LastSent(string Name, DateTimeOffset At);
+
 /// <summary>What the plugin keeps for one Jellyfin user.</summary>
 /// <param name="SignIn">Null once Logflix ended it. The queue then waits for the next one.</param>
 /// <param name="Queue">What Logflix has not taken yet, oldest first.</param>
 /// <param name="Import">The last import of what they played before, also when it is over.</param>
-public record Account(SignIn? SignIn, ImmutableList<PlaybackEvent> Queue, Import? Import = null)
+public record Account(SignIn? SignIn, ImmutableList<PlaybackEvent> Queue, Import? Import = null, LastSent? LastSent = null)
 {
     public static readonly Account Empty = new(null, []);
 }

@@ -15,6 +15,9 @@ const texts = {
     linked: "You are logged in to Logflix.",
     logOut: "Log out",
     logOutConfirm: "Log out? What was not sent yet will be lost.",
+    lastSent: (name, date) => `Last sent: ${name}, ${date}.`,
+    revoked: "Logflix ended the connection, so what you watch is no longer synced. Log in again to go on.",
+    failing: "Could not send to Logflix. This is tried again automatically, and nothing that waits is lost.",
     stuck: (reason, count) => `${reason} Still to go: ${count}. This is tried again every minute, and nothing is lost.`,
     unreachableNow: "Logflix can't be reached right now.",
     refused: "Logflix can't take these titles right now.",
@@ -58,6 +61,9 @@ const texts = {
     linked: "Você está conectado ao Logflix.",
     logOut: "Sair",
     logOutConfirm: "Sair? O que ainda não foi enviado será perdido.",
+    lastSent: (name, date) => `Último envio: ${name}, ${date}.`,
+    revoked: "O Logflix encerrou a conexão, então o que você assiste não é mais sincronizado. Entre de novo para continuar.",
+    failing: "Não foi possível enviar ao Logflix. O envio é repetido automaticamente, e nada do que está aguardando se perde.",
     stuck: (reason, count) => `${reason} Ainda faltam: ${count}. Uma nova tentativa é feita a cada minuto, e nada se perde.`,
     unreachableNow: "Não é possível acessar o Logflix no momento.",
     refused: "O Logflix não consegue receber estes títulos no momento.",
@@ -136,8 +142,10 @@ const form = `
   <p data-part="message" role="status"></p>
   <p data-show="signedOut" hidden><span data-text="signedOut"></span> <a href="${server}web/" data-text="openJellyfin"></a></p>
   <div data-part="account" hidden>
+    <p data-part="problem"></p>
+    <p data-part="unsent"></p>
     <section data-show="loggedOut" hidden>
-      <p data-text="loggedOut"></p>
+      <p data-part="connect" data-text="loggedOut"></p>
       <button type="button" class="primary" data-part="logIn" data-text="logIn"></button>
     </section>
     <section data-show="waiting" hidden>
@@ -147,9 +155,7 @@ const form = `
       <button type="button" data-log-out data-text="cancel"></button>
     </section>
     <section data-show="linked" hidden>
-      <p data-text="linked"></p>
-      <p data-part="unsent"></p>
-      <p data-part="problem"></p>
+      <p><span data-text="linked"></span> <span data-part="lastSent"></span></p>
       <p data-part="import" role="status"></p>
       <div data-part="titles"></div>
       <button type="button" class="primary" data-part="confirmImport"></button>
@@ -212,13 +218,18 @@ export function showAccount(root) {
   async function showStatus() {
     const status = await request("GET");
     if (!status) return null;
-    const { IsLinked, Unsent, Import, Login } = status;
+    const { IsLinked, IsRevoked, IsFailing, Unsent, LastSent, Import, Login } = status;
     part("message").textContent = text[Login.Problem] ?? "";
     part("code").textContent = Login.Code ?? "";
     part("address").textContent = Login.Address ?? "";
     part("address").href = Login.AddressWithCode ?? "";
-    part("problem").textContent = Import?.Remaining && Import.Problem
-      ? text.stuck(describeProblem(Import.Problem), number(Import.Remaining))
+    part("problem").textContent = IsRevoked ? text.revoked
+      : Import?.Remaining && Import.Problem ? text.stuck(describeProblem(Import.Problem), number(Import.Remaining))
+      : IsFailing ? text.failing
+      : "";
+    part("connect").hidden = IsRevoked;
+    part("lastSent").textContent = LastSent
+      ? text.lastSent(LastSent.Name, new Date(LastSent.At).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }))
       : "";
     part("unsent").textContent = Unsent ? `${text.unsent} ${Unsent}` : "";
     await showImport(Import);
@@ -286,11 +297,11 @@ export function showAccount(root) {
 
   let timer;
 
-  /** Looks again until the code is allowed and the import is over, or until the form is gone. */
+  /** Looks again until the code is allowed and everything is sent, or until the form is gone. */
   async function poll() {
     clearTimeout(timer);
     const status = await showStatus();
-    const isBusy = status?.Login.Code || status?.Import?.Remaining;
+    const isBusy = status?.Login.Code || status?.Import?.Remaining || (status?.IsLinked && (status.IsFailing || status.Unsent));
     if (isBusy && root.isConnected) {
       clearTimeout(timer);
       timer = setTimeout(run(poll), status.Import?.Remaining ? 500 : 2000);
