@@ -10,6 +10,7 @@ description: >
   Marks what you watch in Jellyfin as watched on Logflix, adds it to your
   diary, remembers where you stopped and likes your favorites.
 category: "General"
+imageUrl: "https://logflix.eu/favicon.svg"
 artifacts:
   - "Jellyfin.Plugin.Logflix.dll"
 changelog: |-

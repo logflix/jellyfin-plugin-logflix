@@ -20,6 +20,19 @@ Jellyfin 12.2 or a later 12.x. Older versions refuse to load the plugin.
 
 ## Install
 
+1. In Jellyfin, open **Dashboard → Plugins → Manage Repositories** and add a repository named `Logflix` with this address:
+
+   ```text
+   https://github.com/logflix/jellyfin-plugin-logflix/releases/latest/download/manifest.json
+   ```
+
+2. Go back to **Plugins**, choose **Available**, select **Logflix** and install it.
+3. Restart Jellyfin.
+
+Jellyfin looks for updates once a day and when it starts. An update takes effect at the next restart, and keeps everyone's sign-in and options.
+
+### By hand
+
 1. [Build](#build) the plugin. The only file you need is `artifacts/Jellyfin.Plugin.Logflix.dll`.
 2. In the `plugins` folder of your server, create a folder named `Logflix` and copy the file into it:
 
@@ -32,7 +45,7 @@ Jellyfin 12.2 or a later 12.x. Older versions refuse to load the plugin.
    The user that runs Jellyfin must be able to read the file and to write to the `plugins` folder.
 3. Restart Jellyfin. **Dashboard → Plugins** then lists Logflix as active.
 
-To update, stop Jellyfin, replace the file and start Jellyfin again.
+Jellyfin does not update a plugin that was installed by hand. To update it, stop Jellyfin, replace the file and start Jellyfin again. To get updates from the repository instead, uninstall the plugin under **Dashboard → Plugins**, install it from the repository and restart Jellyfin. Sign-ins and options stay.
 
 ## Set up
 
@@ -42,7 +55,7 @@ Each user connects their own account. They don't need to be an administrator:
 2. Select **Log in**, open the address it shows, and allow the code with your Logflix account. The code lasts 30 minutes.
 3. Choose whether to sync movies and shows, and which libraries to leave out.
 
-Administrators can do the same for any user under **Dashboard → Plugins → Logflix**.
+Administrators can do the same for any user under **Dashboard → Plugins → Logflix**. That page doesn't show what someone watched or imported.
 
 The menu entry shows in a browser and in apps that load the web app from your server. Apps with an interface of their own, such as most TV apps, don't show it. The same options are at `/logflix` on your server, such as `https://jellyfin.example/logflix`, after signing in to Jellyfin in that browser.
 
@@ -59,7 +72,21 @@ dotnet test
 dotnet publish Jellyfin.Plugin.Logflix --configuration Release --output artifacts
 ```
 
-`build.yaml` describes the package for the [Jellyfin plugin repository manager](https://github.com/oddstr13/jellyfin-plugin-repository-manager).
+## Release
+
+1. Set the new version in `build.yaml` and `Directory.Build.props`, and describe what changed under `changelog` in `build.yaml`. Users see that text in Jellyfin. Commit and push.
+2. Tag the commit with the version and push the tag, such as `git tag v0.1.0.0 && git push origin v0.1.0.0`.
+
+The release workflow then runs `scripts/release.sh` and publishes the two files it builds: the package, and the manifest that lists this version and all earlier ones. The repository address always leads to the manifest of the latest release.
+
+Without GitHub Actions, run the same from the tagged commit. `mise install` also sets up the [Jellyfin plugin repository manager](https://github.com/oddstr13/jellyfin-plugin-repository-manager), which the script uses:
+
+```sh
+mise exec -- scripts/release.sh
+gh release create v0.1.0.0 artifacts/release/* --verify-tag --generate-notes
+```
+
+Don't replace the package of a published version. Jellyfin refuses a file that doesn't match the checksum in the manifest. Release a new version instead.
 
 ## License
 
