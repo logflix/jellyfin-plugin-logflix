@@ -1,7 +1,242 @@
-<div id="LogflixConfigPage" data-role="page" class="page type-interior pluginConfigurationPage">
+<div id="LogflixConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-button,emby-checkbox,emby-input,emby-select">
   <div data-role="content">
     <div class="content-primary">
       <h1>Logflix</h1>
+      <form onsubmit="return false;">
+        <div class="selectContainer">
+          <select is="emby-select" id="logflixUser" data-label="user"></select>
+        </div>
+
+        <div class="verticalSection" data-show="loggedOut">
+          <p data-text="loggedOut"></p>
+          <p class="fieldDescription" id="logflixProblem"></p>
+          <button is="emby-button" type="button" class="raised button-submit block" id="logflixLogIn"><span data-text="logIn"></span></button>
+        </div>
+
+        <div class="verticalSection" data-show="waiting">
+          <p><span data-text="openAddress"></span> <a class="button-link" id="logflixAddress" target="_blank" rel="noopener noreferrer"></a></p>
+          <h2 id="logflixCode" style="letter-spacing: 0.15em"></h2>
+          <p class="fieldDescription" data-text="waiting"></p>
+          <button is="emby-button" type="button" class="raised button-cancel block" data-log-out><span data-text="cancel"></span></button>
+        </div>
+
+        <div class="verticalSection" data-show="linked">
+          <p data-text="linked"></p>
+          <p class="fieldDescription" id="logflixUnsent"></p>
+          <button is="emby-button" type="button" class="raised block" data-log-out><span data-text="logOut"></span></button>
+        </div>
+
+        <div class="verticalSection">
+          <h2 data-text="sync"></h2>
+          <label class="emby-checkbox-label">
+            <input is="emby-checkbox" type="checkbox" id="logflixMovies" />
+            <span data-text="movies"></span>
+          </label>
+          <label class="emby-checkbox-label">
+            <input is="emby-checkbox" type="checkbox" id="logflixShows" />
+            <span data-text="shows"></span>
+          </label>
+          <h3 data-text="excluded"></h3>
+          <div id="logflixLibraries"></div>
+        </div>
+
+        <div class="verticalSection">
+          <h2 data-text="server"></h2>
+          <div class="inputContainer">
+            <input is="emby-input" type="url" id="logflixServer" required data-label="address" />
+            <div class="fieldDescription" data-text="addressHelp"></div>
+          </div>
+        </div>
+
+        <button is="emby-button" type="submit" class="raised button-submit block"><span data-text="save"></span></button>
+      </form>
     </div>
   </div>
+
+  <script>
+    // No template strings here: Jellyfin replaces a dollar sign with braces by a translation.
+    (() => {
+      const pluginId = "ec717851-2e41-4d8d-b417-60f3e6bf267e";
+      const texts = {
+        en: {
+          user: "Jellyfin user",
+          loggedOut: "This user is not logged in to Logflix.",
+          logIn: "Log in",
+          openAddress: "To log in, open this address and allow the code:",
+          waiting: "This page updates once the code is allowed.",
+          cancel: "Cancel",
+          linked: "This user is logged in to Logflix.",
+          logOut: "Log out",
+          logOutConfirm: "What was not sent yet will be lost.",
+          unsent: "Waiting to be sent:",
+          sync: "What to sync",
+          movies: "Movies",
+          shows: "Shows",
+          excluded: "Libraries to leave out",
+          server: "Server",
+          address: "Logflix address",
+          addressHelp: "For all users. Someone who is logged in stays on the address they logged in to.",
+          save: "Save",
+          denied: "The code was denied.",
+          expired: "The code expired. Log in again to get a new one.",
+          unreachable: "Could not log in to Logflix. Check its address and the Jellyfin log.",
+        },
+        "pt-br": {
+          user: "Usuário do Jellyfin",
+          loggedOut: "Este usuário não está conectado ao Logflix.",
+          logIn: "Entrar",
+          openAddress: "Para entrar, abra este endereço e autorize o código:",
+          waiting: "Esta página é atualizada assim que o código for autorizado.",
+          cancel: "Cancelar",
+          linked: "Este usuário está conectado ao Logflix.",
+          logOut: "Sair",
+          logOutConfirm: "O que ainda não foi enviado será perdido.",
+          unsent: "Aguardando envio:",
+          sync: "O que sincronizar",
+          movies: "Filmes",
+          shows: "Séries",
+          excluded: "Bibliotecas a ignorar",
+          server: "Servidor",
+          address: "Endereço do Logflix",
+          addressHelp: "Para todos os usuários. Quem já entrou continua no endereço em que entrou.",
+          save: "Salvar",
+          denied: "O código foi recusado.",
+          expired: "O código expirou. Entre de novo para receber outro.",
+          unreachable: "Não foi possível entrar no Logflix. Confira o endereço e o log do Jellyfin.",
+        },
+      };
+      const text = texts[document.documentElement.lang.toLowerCase()] ?? texts.en;
+
+      // An older copy of the page can still be in the document. The new one comes last.
+      const page = [...document.querySelectorAll("#LogflixConfigPage")].at(-1);
+      const find = (id) => page.querySelector("#logflix" + id);
+      let timer;
+
+      for (const element of page.querySelectorAll("[data-text]")) element.textContent = text[element.dataset.text];
+      for (const element of page.querySelectorAll("[data-label]")) element.setAttribute("label", text[element.dataset.label]);
+
+      const request = (type, path = "") =>
+        ApiClient.ajax({
+          type,
+          url: ApiClient.getUrl("Logflix/Users/" + find("User").value + path),
+          dataType: type === "GET" ? "json" : undefined,
+        });
+
+      const optionsOf = (configuration, userId) =>
+        configuration.Users.find((user) => user.UserId === userId) ?? {
+          UserId: userId,
+          SyncMovies: true,
+          SyncShows: true,
+          ExcludedLibraries: [],
+        };
+
+      async function showStatus() {
+        clearTimeout(timer);
+        const userId = find("User").value;
+        const { IsLinked, Unsent, Login } = await request("GET");
+        if (userId !== find("User").value) return;
+
+        const shown = Login.Code ? "waiting" : IsLinked ? "linked" : "loggedOut";
+        for (const section of page.querySelectorAll("[data-show]"))
+          section.classList.toggle("hide", section.dataset.show !== shown);
+        find("Problem").textContent = text[Login.Problem] ?? "";
+        find("Code").textContent = Login.Code ?? "";
+        find("Address").textContent = Login.Address ?? "";
+        find("Address").href = Login.AddressWithCode ?? "";
+        find("Unsent").textContent = Unsent ? text.unsent + " " + Unsent : "";
+
+        if (shown === "waiting" && page.isConnected && !page.classList.contains("hide"))
+          timer = setTimeout(() => showStatus().catch(showError), 2000);
+      }
+
+      async function showUser() {
+        const configuration = await ApiClient.getPluginConfiguration(pluginId);
+        const options = optionsOf(configuration, find("User").value);
+        find("Server").value = configuration.ServerUrl;
+        find("Movies").checked = options.SyncMovies;
+        find("Shows").checked = options.SyncShows;
+        for (const library of find("Libraries").querySelectorAll("input"))
+          library.checked = options.ExcludedLibraries.includes(library.value);
+        await showStatus();
+      }
+
+      async function show() {
+        const [users, libraries] = await Promise.all([ApiClient.getUsers(), ApiClient.getVirtualFolders()]);
+        const selected = find("User").value || ApiClient.getCurrentUserId();
+        find("User").replaceChildren(...users.map((user) => new Option(user.Name, user.Id, false, user.Id === selected)));
+        find("Libraries").replaceChildren(
+          ...libraries
+            .filter((library) => !library.CollectionType || ["movies", "tvshows"].includes(library.CollectionType))
+            .map((library) => {
+              const label = document.createElement("label");
+              label.className = "emby-checkbox-label";
+              label.innerHTML = '<input is="emby-checkbox" type="checkbox" /><span></span>';
+              label.querySelector("input").value = library.ItemId;
+              label.querySelector("span").textContent = library.Name;
+              return label;
+            }),
+        );
+        await showUser();
+      }
+
+      async function save() {
+        // Read again, so that what another administrator saved for other users stays.
+        const configuration = await ApiClient.getPluginConfiguration(pluginId);
+        const userId = find("User").value;
+        configuration.ServerUrl = find("Server").value.trim();
+        configuration.Users = configuration.Users.filter((user) => user.UserId !== userId).concat({
+          UserId: userId,
+          SyncMovies: find("Movies").checked,
+          SyncShows: find("Shows").checked,
+          ExcludedLibraries: [...find("Libraries").querySelectorAll("input:checked")].map((library) => library.value),
+        });
+        return ApiClient.updatePluginConfiguration(pluginId, configuration);
+      }
+
+      function showError(error) {
+        console.error("Logflix:", error);
+        Dashboard.alert({ message: text.unreachable });
+      }
+
+      // Shows that something is happening, and what went wrong.
+      const run = (action) => async () => {
+        Dashboard.showLoadingMsg();
+        try {
+          await action();
+        } catch (error) {
+          showError(error);
+        } finally {
+          Dashboard.hideLoadingMsg();
+        }
+      };
+
+      page.addEventListener("pageshow", run(show));
+      page.addEventListener("pagehide", () => clearTimeout(timer));
+      find("User").addEventListener("change", run(showUser));
+      page.querySelector("form").addEventListener("submit", run(async () => Dashboard.processPluginConfigurationUpdateResult(await save())));
+      find("LogIn").addEventListener("click", () => {
+        if (!page.querySelector("form").reportValidity()) return;
+        run(async () => {
+          // The login goes to the saved address.
+          await save();
+          const { Problem } = await ApiClient.ajax({
+            type: "POST",
+            url: ApiClient.getUrl("Logflix/Users/" + find("User").value + "/Login"),
+            dataType: "json",
+          });
+          await showStatus();
+          if (Problem) find("Problem").textContent = text[Problem];
+        })();
+      });
+      for (const button of page.querySelectorAll("[data-log-out]"))
+        button.addEventListener("click", () => {
+          const logOut = run(async () => {
+            await request("DELETE", "/Login");
+            await showStatus();
+          });
+          if (find("Unsent").textContent) Dashboard.confirm(text.logOutConfirm, text.logOut, (confirmed) => confirmed && logOut());
+          else logOut();
+        });
+    })();
+  </script>
 </div>

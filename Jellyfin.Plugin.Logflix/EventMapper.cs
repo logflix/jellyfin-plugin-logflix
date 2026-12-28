@@ -1,0 +1,100 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Entities.Movies;
+using MediaBrowser.Controller.Entities.TV;
+using MediaBrowser.Model.Entities;
+
+namespace Jellyfin.Plugin.Logflix;
+
+/// <summary>Turns what Jellyfin reports into events for Logflix.</summary>
+public static partial class EventMapper
+{
+    public static IEnumerable<PlaybackEvent> FromStop(BaseItem item, bool finished, long? positionTicks, DateTimeOffset at)
+    {
+        if (finished)
+        {
+            return EventsFor(PlaybackEvent.Finished, item, at);
+        }
+
+        // A position in a file with several episodes does not tell how far into one of them it is.
+        if (positionTicks is not { } position || item.RunTimeTicks is not { } runtime || item is Episode { IndexNumberEnd: not null })
+        {
+            return [];
+        }
+
+        return EventsFor(PlaybackEvent.Stopped, item, at).Select(stop => stop with
+        {
+            PositionSeconds = position / TimeSpan.TicksPerSecond,
+            RuntimeSeconds = runtime / TimeSpan.TicksPerSecond,
+        });
+    }
+
+    public static IEnumerable<PlaybackEvent> FromUserData(BaseItem item, UserItemData data, UserDataSaveReason reason, DateTimeOffset at) =>
+        reason switch
+        {
+            UserDataSaveReason.TogglePlayed when data.Played => EventsFor(PlaybackEvent.MarkedPlayed, item, at),
+            // Jellyfin gives this reason to the heart, and to the thumbs of older apps.
+            UserDataSaveReason.UpdateUserRating when data.IsFavorite => EventsFor(PlaybackEvent.Favorite, item, at),
+            _ => [],
+        };
+
+    private static IEnumerable<PlaybackEvent> EventsFor(string type, BaseItem item, DateTimeOffset at) =>
+        // Only a heart says something about a show as a whole.
+        item is Series && type != PlaybackEvent.Favorite
+            ? []
+            : Describe(item).Select(described => new PlaybackEvent { Type = type, Item = described, At = at });
+
+    private static IEnumerable<MediaItem> Describe(BaseItem item)
+    {
+        var imdbId = IdOf(item, MetadataProvider.Imdb, ImdbPattern());
+        var tvdbId = IdOf(item, MetadataProvider.Tvdb, NumberPattern());
+        switch (item)
+        {
+            case Movie or Series:
+                yield return new MediaItem
+                {
+                    MediaType = item is Movie ? "movie" : "series",
+                    TmdbId = TmdbIdOf(item),
+                    ImdbId = imdbId,
+                    TvdbId = tvdbId,
+                };
+                break;
+
+            case Episode episode:
+                var described = new MediaItem
+                {
+                    MediaType = "episode",
+                    ShowTmdbId = episode.Series is { } series ? TmdbIdOf(series) : null,
+                    SeasonNumber = episode.ParentIndexNumber,
+                    EpisodeNumber = episode.IndexNumber,
+                    ImdbId = imdbId,
+                    TvdbId = tvdbId,
+                };
+                yield return described;
+
+                // One file can hold several episodes. The IDs are those of the first.
+                for (var number = episode.IndexNumber + 1; number <= episode.IndexNumberEnd; number++)
+                {
+                    yield return described with { EpisodeNumber = number, ImdbId = null, TvdbId = null };
+                }
+
+                break;
+        }
+    }
+
+    internal static int? TmdbIdOf(BaseItem item) =>
+        int.TryParse(item.GetProviderId(MetadataProvider.Tmdb), NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0
+            ? id
+            : null;
+
+    /// <summary>The item's ID, unless someone typed something else there: Logflix would refuse the whole event.</summary>
+    private static string? IdOf(BaseItem item, MetadataProvider provider, Regex pattern) =>
+        item.GetProviderId(provider) is { } id && pattern.IsMatch(id) ? id : null;
+
+    [GeneratedRegex(@"^tt[0-9]{1,10}\z")]
+    private static partial Regex ImdbPattern();
+
+    [GeneratedRegex(@"^[0-9]{1,10}\z")]
+    private static partial Regex NumberPattern();
+}

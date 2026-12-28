@@ -14,7 +14,11 @@ public class PluginTests
     {
         var page = Assert.Single(_plugin.GetPages());
 
-        Assert.NotNull(typeof(Plugin).Assembly.GetManifestResourceInfo(page.EmbeddedResourcePath));
+        using var stream = typeof(Plugin).Assembly.GetManifestResourceStream(page.EmbeddedResourcePath);
+        Assert.NotNull(stream);
+        using var reader = new StreamReader(stream);
+        // Jellyfin would replace it by a translation, also in a script.
+        Assert.DoesNotContain("${", reader.ReadToEnd(), StringComparison.Ordinal);
     }
 
     [Fact]
