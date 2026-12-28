@@ -66,7 +66,29 @@ The menu entry shows in a browser and in apps that load the web app from your se
 
 Jellyfin has no official way for a plugin to add to that menu. This one adds a small script to the web app as the server sends it, and changes no files. An update of Jellyfin can make the entry disappear, but the address keeps working. To remove the entry, turn it off under **Dashboard → Plugins → Logflix**.
 
-The plugin keeps each user's sign-in in the `Jellyfin.Plugin.Logflix/accounts` folder next to it. Anyone who can read that folder can see and add to their Logflix history. Logging out forgets the sign-in on this server. To end it everywhere, disconnect the plugin in Logflix.
+## Privacy
+
+The plugin only talks to Logflix, and only for users who connected their account. It sends:
+
+- what they finish, stop halfway, mark as played by hand or make a favorite, unless they left out that library or kind of title. Each comes with the TMDB, IMDb and TVDB IDs, the season and episode number, the time, and where they stopped. Names of titles, files, libraries and users are not sent.
+- everything they have as played, when they select **Import what you already watched**. Logflix compares it to their history, and adds nothing before they confirm.
+
+With **Mark what I watched on Logflix** or **Show my Logflix watchlist** on, it reads the user's watched titles, the days in their diary and their watchlist from Logflix.
+
+On your server, it keeps these in the `plugins` folder:
+
+- `Jellyfin.Plugin.Logflix/accounts` has a file per user, with their sign-in, what still has to be sent, and what the import and the two options need. **The sign-in is not encrypted.** Only the user that runs Jellyfin can read these files on Linux, but anyone who gets a copy, such as from a backup, can see and add to that user's Logflix history.
+- `configurations/Jellyfin.Plugin.Logflix.xml` has the options.
+
+Logging out deletes the user's file. To end the sign-in everywhere, also in copies of that file, select **Revoke** in Logflix under [Settings → Connected apps](https://logflix.eu/settings/connected-apps).
+
+## Remove
+
+1. Have each user select **Log out** in their Logflix dialog, or do it for them under **Dashboard → Plugins → Logflix**. This also deletes the watchlist playlist, unless they added titles to it.
+2. Uninstall the plugin under **Dashboard → Plugins** and restart Jellyfin.
+3. To remove the options too, delete the `Jellyfin.Plugin.Logflix` folder and `configurations/Jellyfin.Plugin.Logflix.xml` in the `plugins` folder.
+
+What was sent to Logflix stays there.
 
 ## Build
 

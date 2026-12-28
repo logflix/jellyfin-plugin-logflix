@@ -8,10 +8,16 @@ owner: "logflix"
 overview: "Sync what you watch to Logflix"
 description: >
   Marks what you watch in Jellyfin as watched on Logflix, adds it to your
-  diary, remembers where you stopped and likes your favorites.
+  diary, remembers where you stopped and likes your favorites. It can also
+  mark what you watched on Logflix as played, and show your watchlist as a
+  playlist.
 category: "General"
 imageUrl: "https://logflix.eu/favicon.svg"
 artifacts:
   - "Jellyfin.Plugin.Logflix.dll"
 changelog: |-
-  - First version
+  First version:
+  - Sends what you finish, stop halfway, mark as played or make a favorite to Logflix
+  - Imports what you already watched
+  - Marks what you watched on Logflix as played, if you turn it on
+  - Shows your Logflix watchlist as a playlist, if you turn it on
