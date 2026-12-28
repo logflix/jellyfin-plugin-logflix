@@ -6,6 +6,7 @@ Sends what you watch in [Jellyfin](https://jellyfin.org) to your [Logflix](https
 - What you stop halfway shows where you stopped.
 - What you mark as played by hand is marked as watched, without a diary date.
 - A heart becomes a like.
+- Movies, shows and episodes get a link to Logflix. An episode links to its show.
 
 If Logflix cannot be reached, the plugin keeps what it has to send and tries again later, also after a restart.
 
