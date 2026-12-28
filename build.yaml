@@ -1,0 +1,16 @@
+---
+name: "Logflix"
+guid: "ec717851-2e41-4d8d-b417-60f3e6bf267e"
+version: "0.1.0.0"
+targetAbi: "12.2.0.0"
+framework: "net10.0"
+owner: "logflix"
+overview: "Sync what you watch to Logflix"
+description: >
+  Marks what you watch in Jellyfin as watched on Logflix, adds it to your
+  diary, remembers where you stopped and likes your favorites.
+category: "General"
+artifacts:
+  - "Jellyfin.Plugin.Logflix.dll"
+changelog: |-
+  - First version

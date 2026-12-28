@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- The server brings its own copy. Keep the version equal to targetAbi in build.yaml. -->
+    <PackageReference Include="Jellyfin.Controller" Version="12.2.0" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Configuration/config.html" />
+    <InternalsVisibleTo Include="Jellyfin.Plugin.Logflix.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,8 @@
+bin/
+obj/
+artifacts/
+TestResults/
+.idea/
+.vs/
+.vscode/
+*.user
