@@ -74,6 +74,7 @@ public sealed class LoginService(AccountStore accounts, LogflixClient client, Ev
                         {
                             SignIn = signIn,
                             WatchedSync = account.WatchedSync is { } sync ? sync with { IsDue = true, NeedsLogin = false } : null,
+                            Watchlist = account.Watchlist is { } watchlist ? watchlist.Ask() with { NeedsLogin = false } : null,
                         });
                         sender.StartOver(userId);
                     }

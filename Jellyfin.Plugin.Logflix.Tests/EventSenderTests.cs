@@ -4,7 +4,11 @@ using Jellyfin.Plugin.Logflix.Configuration;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.Playlists;
+using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Entities;
+using MediaBrowser.Model.IO;
+using MediaBrowser.Model.Playlists;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
@@ -21,7 +25,9 @@ public sealed class EventSenderTests : HttpMessageHandler, IDisposable
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 28, 12, 0, 0, TimeSpan.Zero));
     private readonly List<(string Path, string Body, string? Token, string? Origin)> _requests = [];
     private readonly ILibraryManager _library = Substitute.For<ILibraryManager>();
+    private readonly IPlaylistManager _playlists = Substitute.For<IPlaylistManager>();
     private readonly AccountStore _accounts;
+    private readonly WatchlistPlaylists _watchlists;
     private readonly EventSender _sender;
 
     /// <summary>What Logflix answers. By default it takes every event.</summary>
@@ -33,7 +39,8 @@ public sealed class EventSenderTests : HttpMessageHandler, IDisposable
         _accounts.Update(_userId, _ => new Account(new SignIn("https://logflix.test", "access", "refresh", _time.GetUtcNow(), _time.GetUtcNow().AddHours(1)), []));
         var factory = Substitute.For<IHttpClientFactory>();
         factory.CreateClient(Arg.Any<string>()).Returns(_ => new HttpClient(this, disposeHandler: false));
-        _sender = new EventSender(_accounts, new LogflixClient(factory, _time), new UserLibrary(Substitute.For<IUserManager>(), _library, Substitute.For<IUserDataManager>()), () => new PluginConfiguration(), _time, NullLogger<EventSender>.Instance);
+        _watchlists = new WatchlistPlaylists(_accounts, _playlists, _library, Substitute.For<IProviderManager>(), Substitute.For<IFileSystem>(), _time);
+        _sender = new EventSender(_accounts, new LogflixClient(factory, _time), new UserLibrary(Substitute.For<IUserManager>(), _library, Substitute.For<IUserDataManager>()), _watchlists, () => new PluginConfiguration(), _time, NullLogger<EventSender>.Instance);
     }
 
     private static string Tokens => """{"access_token":"access 2","refresh_token":"refresh 2","expires_in":3600}""";
@@ -352,12 +359,12 @@ public sealed class EventSenderTests : HttpMessageHandler, IDisposable
     [Fact]
     public async Task ASignInWithoutThePermissionToReadHasToBeRenewed()
     {
-        _accounts.Update(_userId, account => account with { WatchedSync = new WatchedSync() });
+        _accounts.Update(_userId, account => account with { WatchedSync = new WatchedSync(), Watchlist = new Watchlist() });
         _answer = (_, _) => (HttpStatusCode.Forbidden, "");
 
         await _sender.SyncAsync(_userId, Cancellation);
 
-        Assert.True(Account.WatchedSync is { NeedsLogin: true, IsDue: false });
+        Assert.True(Account is { WatchedSync: { NeedsLogin: true, IsDue: false }, Watchlist: { NeedsLogin: true, IsDue: false } });
         Assert.NotNull(Account.SignIn);
         Assert.False(_sender.IsFailing(_userId));
     }
@@ -393,6 +400,25 @@ public sealed class EventSenderTests : HttpMessageHandler, IDisposable
     }
 
     [Fact]
+    public async Task AnUpdateOfTheWatchlistThatFailsIsTriedAgain()
+    {
+        var playlist = new Playlist { Id = Guid.NewGuid() };
+        _library.GetItemById(playlist.Id).Returns(playlist);
+        _playlists.CreatePlaylist(Arg.Any<PlaylistCreationRequest>()).Returns(_ => throw new IOException(), _ => new PlaylistCreationResult($"{playlist.Id:N}"));
+        _accounts.Update(_userId, account => account with { Watchlist = new Watchlist() });
+        _answer = (_, _) => (HttpStatusCode.OK, """{"watched":[],"watchlist":[]}""");
+
+        await _sender.SyncAsync(_userId, Cancellation);
+        Assert.True(Account.Watchlist is { IsDue: true });
+        Assert.True(_sender.IsFailing(_userId));
+
+        _time.Advance(TimeSpan.FromMinutes(1));
+        await _sender.SyncAsync(_userId, Cancellation);
+        Assert.True(Account.Watchlist is { IsDue: false, CheckedAt: not null } watchlist && watchlist.PlaylistId == playlist.Id);
+        Assert.False(_sender.IsFailing(_userId));
+    }
+
+    [Fact]
     public async Task ARevokedSignInEndsAndKeepsTheQueue()
     {
         Queue(PlaybackEvent.Finished);
@@ -421,6 +447,7 @@ public sealed class EventSenderTests : HttpMessageHandler, IDisposable
     void IDisposable.Dispose()
     {
         _sender.Dispose();
+        _watchlists.Dispose();
         Directory.Delete(_folder, recursive: true);
     }
 

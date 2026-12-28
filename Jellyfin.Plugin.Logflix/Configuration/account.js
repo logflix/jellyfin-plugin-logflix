@@ -47,6 +47,11 @@ const texts = {
     syncNow: "Sync now",
     turnOff: "Turn off",
     undated: "no date",
+    watchlistOff: "Your Logflix watchlist can show here as a playlist that only you see. It has the titles in your libraries, and the next episode of each show.",
+    watchlistOn: (date) => `Your watchlist is the playlist “Logflix watchlist”. Last checked: ${date}. Turning this off removes the playlist.`,
+    watchlistChecking: "Updating the playlist of your watchlist. You can close this and come back.",
+    watchlistNeedsLogin: "To show your Logflix watchlist here, the plugin needs a permission it did not ask for when you logged in. Log in again to allow it.",
+    showWatchlist: "Show my Logflix watchlist",
     sync: "What to sync",
     movies: "Movies",
     shows: "Shows",
@@ -103,6 +108,11 @@ const texts = {
     syncNow: "Sincronizar agora",
     turnOff: "Desativar",
     undated: "sem data",
+    watchlistOff: "Sua watchlist do Logflix pode aparecer aqui como uma playlist que só você vê. Ela tem os títulos das suas bibliotecas e o próximo episódio de cada série.",
+    watchlistOn: (date) => `Sua watchlist é a playlist “Logflix watchlist”. Última verificação: ${date}. Desativar isto remove a playlist.`,
+    watchlistChecking: "Atualizando a playlist da sua watchlist. Você pode fechar isto e voltar depois.",
+    watchlistNeedsLogin: "Para mostrar aqui sua watchlist do Logflix, o plugin precisa de uma permissão que não pediu quando você entrou. Entre de novo para autorizar.",
+    showWatchlist: "Mostrar minha watchlist do Logflix",
     sync: "O que sincronizar",
     movies: "Filmes",
     shows: "Séries",
@@ -189,6 +199,10 @@ const form = `
       <button type="button" class="primary" data-part="logInAgain"></button>
       <button type="button" data-part="syncWatched"></button>
       <button type="button" data-part="stopWatched"></button>
+      <p data-part="watchlist" role="status"></p>
+      <button type="button" class="primary" data-part="logInForWatchlist"></button>
+      <button type="button" data-part="syncWatchlist"></button>
+      <button type="button" data-part="stopWatchlist"></button>
       <p><button type="button" data-log-out data-text="logOut"></button></p>
     </section>
     <form>
@@ -246,7 +260,7 @@ export function showAccount(root) {
   async function showStatus() {
     const status = await request("GET");
     if (!status) return null;
-    const { IsLinked, IsRevoked, IsFailing, Unsent, LastSent, Import, WatchedSync, Login } = status;
+    const { IsLinked, IsRevoked, IsFailing, Unsent, LastSent, Import, WatchedSync, Watchlist, Login } = status;
     part("message").textContent = text[Login.Problem] ?? "";
     part("code").textContent = Login.Code ?? "";
     part("address").textContent = Login.Address ?? "";
@@ -262,6 +276,7 @@ export function showAccount(root) {
     part("unsent").textContent = Unsent ? `${text.unsent} ${Unsent}` : "";
     await showImport(Import);
     await showWatchedSync(WatchedSync);
+    showWatchlist(Watchlist);
     show(Login.Code ? "waiting" : IsLinked ? "linked" : "loggedOut");
     return status;
   }
@@ -310,6 +325,17 @@ export function showAccount(root) {
     part("watchedTitles").replaceChildren(...(isReady ? listByShow(await request("GET", "/WatchedSync") ?? [], text.undated) : []));
   }
 
+  function showWatchlist(state) {
+    const { IsDue, NeedsLogin, CheckedAt } = state ?? {};
+    part("watchlist").textContent = !state ? text.watchlistOff
+      : NeedsLogin ? text.watchlistNeedsLogin
+      : IsDue ? text.watchlistChecking
+      : text.watchlistOn(formatTime(CheckedAt));
+    part("logInForWatchlist").textContent = NeedsLogin ? text.logIn : "";
+    part("syncWatchlist").textContent = !state ? text.showWatchlist : IsDue || NeedsLogin ? "" : text.syncNow;
+    part("stopWatchlist").textContent = !state ? "" : CheckedAt ? text.turnOff : text.cancel;
+  }
+
   const formatTime = (at) => new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
   // Without a time zone the day is read as local, so it stays the same day everywhere.
@@ -353,7 +379,7 @@ export function showAccount(root) {
   async function poll() {
     clearTimeout(timer);
     const status = await showStatus();
-    const isBusy = status?.Login.Code || status?.Import?.Remaining || (status?.IsLinked && (status.IsFailing || status.Unsent || status.WatchedSync?.IsDue));
+    const isBusy = status?.Login.Code || status?.Import?.Remaining || (status?.IsLinked && (status.IsFailing || status.Unsent || status.WatchedSync?.IsDue || status.Watchlist?.IsDue));
     if (isBusy && root.isConnected) {
       clearTimeout(timer);
       timer = setTimeout(run(poll), status.Import?.Remaining ? 500 : 2000);
@@ -392,7 +418,7 @@ export function showAccount(root) {
     }
   };
 
-  for (const name of ["logIn", "logInAgain"])
+  for (const name of ["logIn", "logInAgain", "logInForWatchlist"])
     part(name).addEventListener("click", run(async () => {
       const login = await request("POST", "/Login");
       await poll();
@@ -402,6 +428,8 @@ export function showAccount(root) {
     ["syncWatched", "POST", "/WatchedSync"],
     ["confirmWatched", "POST", "/WatchedSync/Confirm"],
     ["stopWatched", "DELETE", "/WatchedSync"],
+    ["syncWatchlist", "POST", "/Watchlist"],
+    ["stopWatchlist", "DELETE", "/Watchlist"],
   ])
     part(name).addEventListener("click", run(async () => {
       await request(method, path);

@@ -16,7 +16,8 @@ public record LastSent(string Name, DateTimeOffset At);
 /// <param name="Queue">What Logflix has not taken yet, oldest first.</param>
 /// <param name="Import">The last import of what they played before, also when it is over.</param>
 /// <param name="WatchedSync">Null unless the user turned it on.</param>
-public record Account(SignIn? SignIn, ImmutableList<PlaybackEvent> Queue, Import? Import = null, LastSent? LastSent = null, WatchedSync? WatchedSync = null)
+/// <param name="Watchlist">Null unless the user turned it on.</param>
+public record Account(SignIn? SignIn, ImmutableList<PlaybackEvent> Queue, Import? Import = null, LastSent? LastSent = null, WatchedSync? WatchedSync = null, Watchlist? Watchlist = null)
 {
     public static readonly Account Empty = new(null, []);
 }

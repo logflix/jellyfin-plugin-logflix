@@ -49,7 +49,7 @@ public class UserLibrary(IUserManager users, ILibraryManager library, IUserDataM
     public IReadOnlyList<Play> PlaysOf(Guid userId, UserOptions options)
     {
         var user = users.GetUserById(userId)!;
-        var plays = ItemsOf(user, options, isPlayed: true)
+        var plays = ItemsOf(user, options, BaseItemKind.Episode, isPlayed: true)
             .Chunk(PageSize)
             .SelectMany(items => userData.GetUserDataBatch(items, user) is var data
                 ? items.Select(item => (Key: item.GetUserDataKeys()[0], Play: new Play(item.Id, LocalTimeOf(data.GetValueOrDefault(item.Id)?.LastPlayedDate))))
@@ -65,8 +65,40 @@ public class UserLibrary(IUserManager users, ILibraryManager library, IUserDataM
     /// <summary>What the user watched on Logflix but did not play here, of what they sync.</summary>
     public IReadOnlyList<WatchedItem> UnplayedOf(Guid userId, UserOptions options, IEnumerable<WatchedTitle> watched) =>
         users.GetUserById(userId) is { } user
-            ? [.. WatchedSync.Match(ItemsOf(user, options, isPlayed: false), watched, DateTimeOffset.Now)]
+            ? [.. WatchedSync.Match(ItemsOf(user, options, BaseItemKind.Episode, isPlayed: false), watched, DateTimeOffset.Now)]
             : [];
+
+    /// <summary>What the user can watch next of their watchlist, of what they sync: the movies, and one episode of each show.</summary>
+    public IReadOnlyList<Guid> NextOf(Guid userId, UserOptions options, LogflixTitles titles)
+    {
+        if (users.GetUserById(userId) is not { } user)
+        {
+            return [];
+        }
+
+        var unplayed = ItemsOf(user, options, BaseItemKind.Series, isPlayed: false)
+            .SelectMany(item => EventMapper.Describe(item).SelectMany(WatchedSync.KeysOf).Select(key => (Key: key, Item: item)))
+            .ToLookup(entry => entry.Key, entry => entry.Item);
+        var found = titles.Watchlist
+            .Select(title => WatchedSync.KeysOf(title.MediaType, title.TmdbId, title.ImdbId, $"{title.TvdbId}").SelectMany(key => unplayed[key]).FirstOrDefault())
+            .OfType<BaseItem>()
+            .Select(item => item is Series ? EpisodesOf(user, item.Id) : [item])
+            .ToList();
+        var all = found.SelectMany(items => items).ToList();
+        HashSet<Guid> played =
+        [
+            .. WatchedSync.Match(all, titles.Watched, DateTimeOffset.Now).Select(item => item.Play.ItemId),
+            .. all.Chunk(PageSize).SelectMany(items => userData.GetUserDataBatch(items, user)).Where(data => data.Value.Played).Select(data => data.Key),
+        ];
+        return [.. found.Select(items => NextOf(items, played)).OfType<BaseItem>().Select(item => item.Id).Distinct()];
+    }
+
+    /// <summary>The first unplayed item after the last played one, or else the first that was skipped.</summary>
+    public static BaseItem? NextOf(IReadOnlyList<BaseItem> items, IReadOnlySet<Guid> played)
+    {
+        var next = items.ToList().FindLastIndex(item => played.Contains(item.Id)) + 1;
+        return items.Skip(next).Concat(items.Take(next)).FirstOrDefault(item => !played.Contains(item.Id));
+    }
 
     public void MarkPlayed(Guid userId, IEnumerable<Play> plays, CancellationToken cancellationToken)
     {
@@ -92,9 +124,14 @@ public class UserLibrary(IUserManager users, ILibraryManager library, IUserDataM
         }
     }
 
-    private IEnumerable<BaseItem> ItemsOf(User user, UserOptions options, bool isPlayed)
+    /// <summary>The episodes of a show in order, without its specials.</summary>
+    private IReadOnlyList<BaseItem> EpisodesOf(User user, Guid seriesId) =>
+        [.. Pages(user, seriesId, [BaseItemKind.Episode]).Where(episode => episode.ParentIndexNumber != 0).OrderBy(episode => episode.ParentIndexNumber).ThenBy(episode => episode.IndexNumber)];
+
+    /// <param name="showKind">Whether to list the shows or their episodes.</param>
+    private IEnumerable<BaseItem> ItemsOf(User user, UserOptions options, BaseItemKind showKind, bool isPlayed)
     {
-        BaseItemKind[] kinds = [.. options.SyncMovies ? [BaseItemKind.Movie] : Array.Empty<BaseItemKind>(), .. options.SyncShows ? [BaseItemKind.Episode] : Array.Empty<BaseItemKind>()];
+        BaseItemKind[] kinds = [.. options.SyncMovies ? [BaseItemKind.Movie] : Array.Empty<BaseItemKind>(), .. options.SyncShows ? [showKind] : Array.Empty<BaseItemKind>()];
         return kinds.Length == 0
             ? []
             : LibrariesOf(user.Id)!
@@ -107,7 +144,7 @@ public class UserLibrary(IUserManager users, ILibraryManager library, IUserDataM
     public static IReadOnlyList<Play> WithoutClicks(IReadOnlyList<Play> plays) =>
         [.. plays.Select((play, index) => IsNear(plays, index, index - 1) || IsNear(plays, index, index + 1) ? play with { At = null } : play)];
 
-    private IEnumerable<BaseItem> Pages(User user, Guid folderId, BaseItemKind[] kinds, bool isPlayed)
+    private IEnumerable<BaseItem> Pages(User user, Guid folderId, BaseItemKind[] kinds, bool? isPlayed = null)
     {
         for (var start = 0; ; start += PageSize)
         {

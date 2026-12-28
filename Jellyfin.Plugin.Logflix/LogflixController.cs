@@ -67,8 +67,9 @@ public sealed class OwnAccountAttribute : Attribute, IAuthorizationFilter
 /// <param name="Unsent">How many events wait to be sent.</param>
 /// <param name="Import">The import that runs, or the result of the last one.</param>
 /// <param name="WatchedSync">Null while the user has it off.</param>
+/// <param name="Watchlist">Null while the user has it off.</param>
 /// <param name="Libraries">The libraries the user can leave out.</param>
-public record UserStatus(string ServerUrl, bool IsLinked, bool IsRevoked, bool IsFailing, int Unsent, LastSent? LastSent, ImportStatus? Import, WatchedSyncStatus? WatchedSync, LoginState Login, UserOptions Options, IEnumerable<Library> Libraries);
+public record UserStatus(string ServerUrl, bool IsLinked, bool IsRevoked, bool IsFailing, int Unsent, LastSent? LastSent, ImportStatus? Import, WatchedSyncStatus? WatchedSync, WatchlistStatus? Watchlist, LoginState Login, UserOptions Options, IEnumerable<Library> Libraries);
 
 /// <summary>An import without its lists of items, which can be long.</summary>
 /// <param name="Problem">Why it does not go on: "unreachable", "refused", or the status Logflix answered with.</param>
@@ -76,6 +77,8 @@ public record ImportStatus(bool IsPreview, bool IsStopped, int Total, int Remain
 
 /// <param name="New">How many titles the user has to confirm.</param>
 public record WatchedSyncStatus(bool IsConfirmed, bool IsDue, bool NeedsLogin, DateTimeOffset? CheckedAt, int New);
+
+public record WatchlistStatus(bool IsDue, bool NeedsLogin, DateTimeOffset? CheckedAt);
 
 /// <param name="Show">The show of an episode.</param>
 /// <param name="Day">The day of the diary entry, or null for none.</param>
@@ -94,7 +97,7 @@ public record LoginStatus(bool IsLinked, int Unsent, LoginState Login);
 [Authorize]
 [OwnAccount]
 [Route("logflix/Users/{userId:guid}")]
-public class LogflixController(AccountStore accounts, LoginService logins, EventSender sender, IUserManager users, UserLibrary library) : ControllerBase
+public class LogflixController(AccountStore accounts, LoginService logins, EventSender sender, IUserManager users, UserLibrary library, WatchlistPlaylists watchlists) : ControllerBase
 {
     private static readonly Lock _saving = new();
 
@@ -106,6 +109,7 @@ public class LogflixController(AccountStore accounts, LoginService logins, Event
             return NotFound();
         }
 
+        var watchlist = watchlists.Of(userId);
         var account = accounts.Get(userId);
         var configuration = Plugin.Instance.Configuration;
         return new UserStatus(
@@ -118,6 +122,7 @@ public class LogflixController(AccountStore accounts, LoginService logins, Event
             account.LastSent,
             StatusOf(account.Import, sender.ImportProblem(userId)),
             account.WatchedSync is { } sync ? new(sync.IsConfirmed, sync.IsDue, sync.NeedsLogin, sync.CheckedAt, sync.New.Count) : null,
+            watchlist is null ? null : new(watchlist.IsDue, watchlist.NeedsLogin, watchlist.CheckedAt),
             logins.Get(userId),
             configuration.OptionsOf(userId),
             libraries);
@@ -161,10 +166,11 @@ public class LogflixController(AccountStore accounts, LoginService logins, Event
     /// <summary>Cancels a login that waits. Without one, it forgets the sign-in and what was not sent.</summary>
     [HttpDelete("Login")]
     [AdministratorsToo]
-    public NoContentResult LogOut(Guid userId)
+    public async Task<NoContentResult> LogOut(Guid userId)
     {
         if (!logins.Cancel(userId))
         {
+            await watchlists.TurnOffAsync(userId).ConfigureAwait(false);
             accounts.Remove(userId);
         }
 
@@ -217,6 +223,29 @@ public class LogflixController(AccountStore accounts, LoginService logins, Event
     /// <summary>Turns it off. What was marked stays.</summary>
     [HttpDelete("WatchedSync")]
     public ActionResult StopWatchedSync(Guid userId) => ChangeWatchedSync(userId, _ => null);
+
+    /// <summary>Turns it on, or updates the playlist now.</summary>
+    [HttpPost("Watchlist")]
+    public ActionResult StartWatchlist(Guid userId)
+    {
+        if (accounts.Get(userId).SignIn is null)
+        {
+            return NotFound();
+        }
+
+        // One whose playlist was deleted starts anew.
+        _ = watchlists.Of(userId);
+        accounts.Update(userId, account => account with { Watchlist = account.Watchlist?.Ask() ?? new() });
+        sender.StartOver(userId);
+        return NoContent();
+    }
+
+    [HttpDelete("Watchlist")]
+    public async Task<NoContentResult> StopWatchlist(Guid userId)
+    {
+        await watchlists.TurnOffAsync(userId).ConfigureAwait(false);
+        return NoContent();
+    }
 
     private ActionResult ChangeWatchedSync(Guid userId, Func<WatchedSync?, WatchedSync?> change)
     {

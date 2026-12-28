@@ -1,6 +1,7 @@
 using Jellyfin.Plugin.Logflix.Configuration;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
+using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Session;
 using MediaBrowser.Model.Entities;
@@ -48,6 +49,13 @@ public class PlaybackListener(
             Guard(() => accounts.Update(saved.UserId, account => account.WatchedSync is { } sync
                 ? account with { WatchedSync = sync with { Unmarked = sync.Unmarked.Add(itemId) } }
                 : account));
+        }
+
+        // What the user watched leaves the playlist of their watchlist, and its next episode takes the place.
+        if (saved is { Item: Movie or Episode } and ({ SaveReason: UserDataSaveReason.TogglePlayed } or { SaveReason: UserDataSaveReason.PlaybackFinished, UserData.Played: true }))
+        {
+            Guard(() => accounts.Update(saved.UserId, account => account with { Watchlist = account.Watchlist?.Ask() }));
+            sender.Wake();
         }
 
         Queue(saved.UserId, saved.Item, at => EventMapper.FromUserData(saved.Item, saved.UserData, saved.SaveReason, at));

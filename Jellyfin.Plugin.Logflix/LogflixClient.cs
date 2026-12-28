@@ -15,6 +15,10 @@ public record DeviceCode(
     [property: JsonPropertyName("expires_in")] int ExpiresInSeconds,
     [property: JsonPropertyName("interval")] int IntervalSeconds);
 
+/// <summary>What the plugin reads from Logflix.</summary>
+/// <param name="Watchlist">The latest first.</param>
+public record LogflixTitles(IReadOnlyList<WatchedTitle> Watched, IReadOnlyList<WatchlistTitle> Watchlist);
+
 /// <summary>Logflix refused a sign-in request, and says why with a code of the OAuth standard.</summary>
 public class SignInException(string error) : Exception($"Logflix refused the sign-in: {error}")
 {
@@ -49,13 +53,13 @@ public class LogflixClient(IHttpClientFactory httpClientFactory, TimeProvider ti
         return answer!.Results.ToDictionary(result => result.Id, result => result.Status);
     }
 
-    public async Task<IReadOnlyList<WatchedTitle>> GetWatchedAsync(SignIn signIn, CancellationToken cancellationToken)
+    public async Task<LogflixTitles> GetTitlesAsync(SignIn signIn, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, AddressOf(signIn.ServerUrl, "api/playback"));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", signIn.AccessToken);
         using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
-        return (await response.Content.ReadFromJsonAsync<WatchedList>(cancellationToken).ConfigureAwait(false))!.Watched;
+        return (await response.Content.ReadFromJsonAsync<LogflixTitles>(cancellationToken).ConfigureAwait(false))!;
     }
 
     private static Uri AddressOf(string serverUrl, string path) => new(new Uri(serverUrl.TrimEnd('/') + "/"), path);
@@ -94,8 +98,6 @@ public class LogflixClient(IHttpClientFactory httpClientFactory, TimeProvider ti
         [property: JsonPropertyName("expires_in")] int ExpiresInSeconds);
 
     private record Refusal(string? Error);
-
-    private record WatchedList(WatchedTitle[] Watched);
 
     private record Answer(Result[] Results);
 

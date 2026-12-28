@@ -52,11 +52,7 @@ public record WatchedSync
         foreach (var item in unplayed)
         {
             var found = EventMapper.Describe(item)
-                .Select(part => (part.MediaType == "episode"
-                        ? KeysOf(part.MediaType, part.ShowTmdbId, part.ShowImdbId, part.ShowTvdbId, part.SeasonNumber, part.EpisodeNumber)
-                        : KeysOf(part.MediaType, part.TmdbId, part.ImdbId, part.TvdbId, null, null))
-                    .SelectMany(key => titles[key])
-                    .FirstOrDefault())
+                .Select(part => KeysOf(part).SelectMany(key => titles[key]).FirstOrDefault())
                 .ToList();
             if (found.Count > 0 && !found.Contains(null))
             {
@@ -65,8 +61,13 @@ public record WatchedSync
         }
     }
 
+    internal static IEnumerable<(string MediaType, string Id, int? Season, int? Episode)> KeysOf(MediaItem item) =>
+        item.MediaType == "episode"
+            ? KeysOf(item.MediaType, item.ShowTmdbId, item.ShowImdbId, item.ShowTvdbId, item.SeasonNumber, item.EpisodeNumber)
+            : KeysOf(item.MediaType, item.TmdbId, item.ImdbId, item.TvdbId);
+
     /// <summary>One for each ID the title has, the TMDB ID first.</summary>
-    private static IEnumerable<(string MediaType, string Id, int? Season, int? Episode)> KeysOf(string mediaType, int? tmdbId, string? imdbId, string? tvdbId, int? season, int? episode)
+    internal static IEnumerable<(string MediaType, string Id, int? Season, int? Episode)> KeysOf(string mediaType, int? tmdbId, string? imdbId, string? tvdbId, int? season = null, int? episode = null)
     {
         (string Source, string? Id)[] ids = [("tmdb", $"{tmdbId}"), ("imdb", imdbId), ("tvdb", tvdbId)];
         return ids.Where(id => !string.IsNullOrEmpty(id.Id)).Select(id => (mediaType, $"{id.Source} {id.Id}", season, episode));

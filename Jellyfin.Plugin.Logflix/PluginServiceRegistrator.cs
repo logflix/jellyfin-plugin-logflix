@@ -18,6 +18,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<IStartupFilter, MenuEntryFilter>();
         serviceCollection.AddSingleton<LogflixClient>();
         serviceCollection.AddSingleton<UserLibrary>();
+        serviceCollection.AddSingleton<WatchlistPlaylists>();
         serviceCollection.AddSingleton<LoginService>();
         serviceCollection.AddSingleton<EventSender>();
         serviceCollection.AddHostedService(services => services.GetRequiredService<EventSender>());

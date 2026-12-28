@@ -7,10 +7,13 @@ Sends what you watch in [Jellyfin](https://jellyfin.org) to your [Logflix](https
 - What you mark as played by hand is marked as watched, without a diary date.
 - A heart becomes a like.
 - Movies, shows and episodes get a link to Logflix.
+- Your watchlist can show as a playlist.
 
 Under **Import what you already watched**, you can also send what Jellyfin already has as played. The plugin first checks what is new for Logflix, and shows you the list before it adds anything. Each title goes to your diary on the day you last played it, unless Jellyfin does not know the day or you marked it by hand together with others. What you already watched in Logflix stays as it is, so you can import again at any time.
 
 The other way around, **Mark what I watched on Logflix** marks the movies and episodes you watched there as played in Jellyfin. It is off until you turn it on, and you see the list before anything changes. After that it runs every hour, or when you select **Sync now**. Administrators can change how often under **Dashboard → Scheduled Tasks**. Each title gets the last day in your diary, or no date without one. What is played already stays as it is, and nothing is ever marked as unplayed. A title you mark as unplayed in Jellyfin stays that way, unless you unmark it on Logflix too and watch it again. Where you stopped is not synced in this direction.
+
+**Show my Logflix watchlist** adds a playlist named `Logflix watchlist` that only you see. It has the movies on your watchlist that are in your libraries, and the next episode of each show, the latest added first. What you watched leaves the playlist, here or on Logflix, but stays on your watchlist. The playlist changes when you finish something, every hour, and when you select **Sync now**. Nothing you change in it changes Logflix: a title you add stays, and one you take out does not come back. To turn it off, select **Turn off** or delete the playlist. **Turn off** and **Log out** delete it too, unless you added titles of your own, which stay.
 
 If Logflix cannot be reached, the plugin keeps what it has to send and tries again later, also after a restart. Your Logflix dialog shows the last title sent, how many wait, and what went wrong if sending does not work.
 

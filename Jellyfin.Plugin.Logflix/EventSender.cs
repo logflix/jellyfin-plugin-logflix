@@ -11,6 +11,7 @@ public class EventSender(
     AccountStore accounts,
     LogflixClient client,
     UserLibrary library,
+    WatchlistPlaylists watchlists,
     Func<PluginConfiguration> configuration,
     TimeProvider time,
     ILogger<EventSender> logger) : BackgroundService
@@ -30,7 +31,7 @@ public class EventSender(
     private readonly SemaphoreSlim _wake = new(0, 1);
     private readonly ConcurrentDictionary<Guid, Wait> _waiting = [];
     private readonly ConcurrentDictionary<Guid, Wait> _importWaiting = [];
-    private readonly ConcurrentDictionary<Guid, Wait> _watchedWaiting = [];
+    private readonly ConcurrentDictionary<Guid, Wait> _readWaiting = [];
 
     /// <summary>Sends soon instead of at the next check. A user whose last try failed still waits.</summary>
     public void Wake()
@@ -46,7 +47,7 @@ public class EventSender(
     }
 
     /// <summary>Whether the last try did not send everything, so that another one follows.</summary>
-    public bool IsFailing(Guid userId) => _waiting.ContainsKey(userId) || _watchedWaiting.ContainsKey(userId);
+    public bool IsFailing(Guid userId) => _waiting.ContainsKey(userId) || _readWaiting.ContainsKey(userId);
 
     /// <summary>Why the import does not go on, or null while it does.</summary>
     public string? ImportProblem(Guid userId) =>
@@ -57,7 +58,7 @@ public class EventSender(
     {
         _waiting.TryRemove(userId, out _);
         _importWaiting.TryRemove(userId, out _);
-        _watchedWaiting.TryRemove(userId, out _);
+        _readWaiting.TryRemove(userId, out _);
         Wake();
     }
 
@@ -84,7 +85,7 @@ public class EventSender(
     {
         await TryAsync(userId, _waiting, SendQueueAsync, LongWait, cancellationToken).ConfigureAwait(false);
         await TryAsync(userId, _importWaiting, SendImportAsync, failures => Doubled(TimeSpan.FromSeconds(2), failures, _longestImportWait), cancellationToken).ConfigureAwait(false);
-        await TryAsync(userId, _watchedWaiting, SyncWatchedAsync, LongWait, cancellationToken).ConfigureAwait(false);
+        await TryAsync(userId, _readWaiting, ReadTitlesAsync, LongWait, cancellationToken).ConfigureAwait(false);
     }
 
     private static TimeSpan LongWait(int failures) => Doubled(TimeSpan.FromMinutes(1), failures, _longestWait);
@@ -211,48 +212,69 @@ public class EventSender(
         return sent.Any(play => play.Item2 != "retry");
     }
 
-    /// <summary>Marks what the user watched on Logflix as played, or finds out what that would change.</summary>
-    private async Task<bool> SyncWatchedAsync(Guid userId, CancellationToken cancellationToken)
+    /// <summary>Reads what the user watched on Logflix and their watchlist, for what they turned on.</summary>
+    private async Task<bool> ReadTitlesAsync(Guid userId, CancellationToken cancellationToken)
     {
         // It waits until Logflix knows what was played here, or it could mark again what the user unmarked since.
-        if (accounts.Get(userId) is not { WatchedSync: { IsDue: true } sync, Queue.IsEmpty: true, Import: not { IsRunning: true } }
+        if (accounts.Get(userId) is not { Queue.IsEmpty: true, Import: not { IsRunning: true } } account
+            || account is not ({ WatchedSync.IsDue: true } or { Watchlist.IsDue: true })
             || await GetFreshSignInAsync(userId, cancellationToken).ConfigureAwait(false) is not { } signIn)
         {
             return true;
         }
 
-        void Update(Func<WatchedSync, WatchedSync> change) =>
-            accounts.Update(userId, account => account.WatchedSync is { } current ? account with { WatchedSync = change(current) with { IsDue = false } } : account);
-
-        IReadOnlyList<WatchedTitle>? watched;
+        LogflixTitles? titles;
         try
         {
-            watched = await RequestAsync(userId, signIn, () => client.GetWatchedAsync(signIn, cancellationToken)).ConfigureAwait(false);
+            titles = await RequestAsync(userId, signIn, () => client.GetTitlesAsync(signIn, cancellationToken)).ConfigureAwait(false);
         }
         catch (HttpRequestException exception) when (exception.StatusCode == HttpStatusCode.Forbidden)
         {
-            Update(current => current with { NeedsLogin = true });
+            accounts.Update(userId, current => current with
+            {
+                WatchedSync = current.WatchedSync is { } sync ? sync with { NeedsLogin = true, IsDue = false } : null,
+                Watchlist = current.Watchlist is { } watchlist ? watchlist with { NeedsLogin = true } : null,
+            });
             return true;
         }
 
-        if (watched is null)
+        if (titles is null)
         {
             return false;
         }
+
+        if (account.WatchedSync is { IsDue: true } due)
+        {
+            SyncWatched(userId, due, titles.Watched, cancellationToken);
+        }
+
+        if (account.Watchlist is { IsDue: true, Asked: var asked })
+        {
+            await watchlists.UpdateAsync(userId, asked, library.NextOf(userId, configuration().OptionsOf(userId), titles), cancellationToken).ConfigureAwait(false);
+        }
+
+        return true;
+    }
+
+    /// <summary>Marks what the user watched on Logflix as played, or finds out what that would change.</summary>
+    private void SyncWatched(Guid userId, WatchedSync sync, IReadOnlyList<WatchedTitle> watched, CancellationToken cancellationToken)
+    {
+        void Update(Func<WatchedSync, WatchedSync> change) =>
+            accounts.Update(userId, account => account.WatchedSync is { } current ? account with { WatchedSync = change(current) with { IsDue = false } } : account);
 
         var items = library.UnplayedOf(userId, configuration().OptionsOf(userId), watched);
         if (accounts.Get(userId).WatchedSync != sync)
         {
             // The user turned it off or unmarked something meanwhile. If it is still due, it runs again.
             Wake();
-            return true;
+            return;
         }
 
         var plays = sync.ToMark(items);
         if (!sync.IsConfirmed)
         {
             Update(current => current with { New = [.. plays], IsConfirmed = plays.Count == 0, CheckedAt = time.GetUtcNow() });
-            return true;
+            return;
         }
 
         library.MarkPlayed(userId, plays, cancellationToken);
@@ -262,7 +284,6 @@ public class EventSender(
             Unmarked = current.Unmarked.Except(sync.Unmarked),
             CheckedAt = time.GetUtcNow(),
         });
-        return true;
     }
 
     /// <summary>One status for a file with several episodes: the one that matters most to the user.</summary>
@@ -303,7 +324,7 @@ public class EventSender(
         }
 
         var now = time.GetUtcNow();
-        var isNeeded = (!account.Queue.IsEmpty || account.Import is { IsRunning: true } || account.WatchedSync is { IsDue: true }) && signIn.ExpiresAt - now < TimeSpan.FromMinutes(5);
+        var isNeeded = (!account.Queue.IsEmpty || account.Import is { IsRunning: true } || account.WatchedSync is { IsDue: true } || account.Watchlist is { IsDue: true }) && signIn.ExpiresAt - now < TimeSpan.FromMinutes(5);
         // Logflix ends a sign-in that is not renewed for 30 days, also when nothing is played.
         if (!isNeeded && now - signIn.RefreshedAt < TimeSpan.FromDays(1))
         {
