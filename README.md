@@ -10,6 +10,8 @@ Sends what you watch in [Jellyfin](https://jellyfin.org) to your [Logflix](https
 
 Under **Import what you already watched**, you can also send what Jellyfin already has as played. The plugin first checks what is new for Logflix, and shows you the list before it adds anything. Each title goes to your diary on the day you last played it, unless Jellyfin does not know the day or you marked it by hand together with others. What you already watched in Logflix stays as it is, so you can import again at any time.
 
+The other way around, **Mark what I watched on Logflix** marks the movies and episodes you watched there as played in Jellyfin. It is off until you turn it on, and you see the list before anything changes. After that it runs every hour, or when you select **Sync now**. Administrators can change how often under **Dashboard → Scheduled Tasks**. Each title gets the last day in your diary, or no date without one. What is played already stays as it is, and nothing is ever marked as unplayed. A title you mark as unplayed in Jellyfin stays that way, unless you unmark it on Logflix too and watch it again. Where you stopped is not synced in this direction.
+
 If Logflix cannot be reached, the plugin keeps what it has to send and tries again later, also after a restart. Your Logflix dialog shows the last title sent, how many wait, and what went wrong if sending does not work.
 
 Titles are matched by their TMDB ID, or else by their IMDb or TVDB ID. For episodes, the show's IDs with a season and episode number are enough.
@@ -61,14 +63,15 @@ The menu entry shows in a browser and in apps that load the web app from your se
 
 Jellyfin has no official way for a plugin to add to that menu. This one adds a small script to the web app as the server sends it, and changes no files. An update of Jellyfin can make the entry disappear, but the address keeps working. To remove the entry, turn it off under **Dashboard → Plugins → Logflix**.
 
-The plugin keeps each user's sign-in in the `Jellyfin.Plugin.Logflix/accounts` folder next to it. Anyone who can read that folder can add to their Logflix history. Logging out forgets the sign-in on this server. To end it everywhere, disconnect the plugin in Logflix.
+The plugin keeps each user's sign-in in the `Jellyfin.Plugin.Logflix/accounts` folder next to it. Anyone who can read that folder can see and add to their Logflix history. Logging out forgets the sign-in on this server. To end it everywhere, disconnect the plugin in Logflix.
 
 ## Build
 
-You need the .NET 10 SDK. With [mise](https://mise.jdx.dev), `mise install` sets up the pinned version.
+You need the .NET 10 SDK, and [Bun](https://bun.sh) for the tests of the dialog. With [mise](https://mise.jdx.dev), `mise install` sets up the pinned versions.
 
 ```sh
 dotnet test
+bun install && bun test
 dotnet publish Jellyfin.Plugin.Logflix --configuration Release --output artifacts
 ```
 

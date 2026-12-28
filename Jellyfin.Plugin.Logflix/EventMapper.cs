@@ -58,7 +58,7 @@ public static partial class EventMapper
             ? []
             : Describe(item).Select(described => new PlaybackEvent { Type = type, Item = described, Name = NameOf(item), At = at });
 
-    private static IEnumerable<MediaItem> Describe(BaseItem item)
+    internal static IEnumerable<MediaItem> Describe(BaseItem item)
     {
         switch (item)
         {

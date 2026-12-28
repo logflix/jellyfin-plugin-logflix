@@ -3,6 +3,7 @@ using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Session;
+using MediaBrowser.Model.Entities;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -40,31 +41,45 @@ public class PlaybackListener(
         }
     }
 
-    private void OnUserDataSaved(object? source, UserDataSaveEventArgs saved) =>
-        Queue(saved.UserId, saved.Item, at => EventMapper.FromUserData(saved.Item, saved.UserData, saved.SaveReason, at));
+    private void OnUserDataSaved(object? source, UserDataSaveEventArgs saved)
+    {
+        if (saved is { SaveReason: UserDataSaveReason.TogglePlayed, UserData.Played: false, Item.Id: var itemId })
+        {
+            Guard(() => accounts.Update(saved.UserId, account => account.WatchedSync is { } sync
+                ? account with { WatchedSync = sync with { Unmarked = sync.Unmarked.Add(itemId) } }
+                : account));
+        }
 
-    private void Queue(Guid userId, BaseItem? item, Func<DateTimeOffset, IEnumerable<PlaybackEvent>> map)
+        Queue(saved.UserId, saved.Item, at => EventMapper.FromUserData(saved.Item, saved.UserData, saved.SaveReason, at));
+    }
+
+    private void Queue(Guid userId, BaseItem? item, Func<DateTimeOffset, IEnumerable<PlaybackEvent>> map) => Guard(() =>
+    {
+        if (item is null || accounts.Get(userId).SignIn is null)
+        {
+            return;
+        }
+
+        var events = map(DateTimeOffset.Now).ToList();
+        if (events.Count == 0 || !IsWanted(item, configuration().OptionsOf(userId)))
+        {
+            return;
+        }
+
+        accounts.Update(userId, account => account with { Queue = account.Queue.AddRange(events) });
+        sender.Wake();
+    });
+
+    private void Guard(Action save)
     {
         try
         {
-            if (item is null || accounts.Get(userId).SignIn is null)
-            {
-                return;
-            }
-
-            var events = map(DateTimeOffset.Now).ToList();
-            if (events.Count == 0 || !IsWanted(item, configuration().OptionsOf(userId)))
-            {
-                return;
-            }
-
-            accounts.Update(userId, account => account with { Queue = account.Queue.AddRange(events) });
-            sender.Wake();
+            save();
         }
         catch (Exception exception)
         {
             // Jellyfin is in the middle of saving, which must not fail because of this plugin.
-            logger.LogError(exception, "Could not queue an event for Logflix");
+            logger.LogError(exception, "Could not keep an event for Logflix");
         }
     }
 

@@ -15,7 +15,8 @@ public record LastSent(string Name, DateTimeOffset At);
 /// <param name="SignIn">Null once Logflix ended it. The queue then waits for the next one.</param>
 /// <param name="Queue">What Logflix has not taken yet, oldest first.</param>
 /// <param name="Import">The last import of what they played before, also when it is over.</param>
-public record Account(SignIn? SignIn, ImmutableList<PlaybackEvent> Queue, Import? Import = null, LastSent? LastSent = null)
+/// <param name="WatchedSync">Null unless the user turned it on.</param>
+public record Account(SignIn? SignIn, ImmutableList<PlaybackEvent> Queue, Import? Import = null, LastSent? LastSent = null, WatchedSync? WatchedSync = null)
 {
     public static readonly Account Empty = new(null, []);
 }

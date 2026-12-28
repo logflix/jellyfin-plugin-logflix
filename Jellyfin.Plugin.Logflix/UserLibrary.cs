@@ -6,6 +6,7 @@ using Jellyfin.Plugin.Logflix.Configuration;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Model.Entities;
 
 namespace Jellyfin.Plugin.Logflix;
 
@@ -48,15 +49,11 @@ public class UserLibrary(IUserManager users, ILibraryManager library, IUserDataM
     public IReadOnlyList<Play> PlaysOf(Guid userId, UserOptions options)
     {
         var user = users.GetUserById(userId)!;
-        BaseItemKind[] kinds = [.. options.SyncMovies ? [BaseItemKind.Movie] : Array.Empty<BaseItemKind>(), .. options.SyncShows ? [BaseItemKind.Episode] : Array.Empty<BaseItemKind>()];
-        if (kinds.Length == 0)
-        {
-            return [];
-        }
-
-        var plays = LibrariesOf(userId)!
-            .Where(folder => !options.ExcludedLibraries.Contains(folder.Id))
-            .SelectMany(folder => Pages(user, folder.Id, kinds))
+        var plays = ItemsOf(user, options, isPlayed: true)
+            .Chunk(PageSize)
+            .SelectMany(items => userData.GetUserDataBatch(items, user) is var data
+                ? items.Select(item => (Key: item.GetUserDataKeys()[0], Play: new Play(item.Id, LocalTimeOf(data.GetValueOrDefault(item.Id)?.LastPlayedDate))))
+                : [])
             // Jellyfin shares what it knows between copies of a title.
             .DistinctBy(play => play.Key)
             .Select(play => play.Play)
@@ -65,12 +62,52 @@ public class UserLibrary(IUserManager users, ILibraryManager library, IUserDataM
         return WithoutClicks(plays);
     }
 
+    /// <summary>What the user watched on Logflix but did not play here, of what they sync.</summary>
+    public IReadOnlyList<WatchedItem> UnplayedOf(Guid userId, UserOptions options, IEnumerable<WatchedTitle> watched) =>
+        users.GetUserById(userId) is { } user
+            ? [.. WatchedSync.Match(ItemsOf(user, options, isPlayed: false), watched, DateTimeOffset.Now)]
+            : [];
+
+    public void MarkPlayed(Guid userId, IEnumerable<Play> plays, CancellationToken cancellationToken)
+    {
+        var user = users.GetUserById(userId)!;
+        foreach (var play in plays)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (Find(play.ItemId) is not { } item || userData.GetUserData(user, item) is not { Played: false } data)
+            {
+                continue;
+            }
+
+            data.Played = true;
+            data.PlayCount = Math.Max(data.PlayCount, 1);
+            data.PlaybackPositionTicks = 0;
+            if (play.At?.UtcDateTime is { } date && !(data.LastPlayedDate > date))
+            {
+                data.LastPlayedDate = date;
+            }
+
+            // This reason tells it from what the user does, so that it is not sent to Logflix, nor by other plugins elsewhere.
+            userData.SaveUserData(user, item, data, UserDataSaveReason.Import, cancellationToken);
+        }
+    }
+
+    private IEnumerable<BaseItem> ItemsOf(User user, UserOptions options, bool isPlayed)
+    {
+        BaseItemKind[] kinds = [.. options.SyncMovies ? [BaseItemKind.Movie] : Array.Empty<BaseItemKind>(), .. options.SyncShows ? [BaseItemKind.Episode] : Array.Empty<BaseItemKind>()];
+        return kinds.Length == 0
+            ? []
+            : LibrariesOf(user.Id)!
+                .Where(folder => !options.ExcludedLibraries.Contains(folder.Id))
+                .SelectMany(folder => Pages(user, folder.Id, kinds, isPlayed));
+    }
+
     /// <summary>Marking a season as played gives all its episodes the time of the click, which is not when they were watched.</summary>
     /// <param name="plays">The plays, oldest first.</param>
     public static IReadOnlyList<Play> WithoutClicks(IReadOnlyList<Play> plays) =>
         [.. plays.Select((play, index) => IsNear(plays, index, index - 1) || IsNear(plays, index, index + 1) ? play with { At = null } : play)];
 
-    private IEnumerable<(string Key, Play Play)> Pages(User user, Guid folderId, BaseItemKind[] kinds)
+    private IEnumerable<BaseItem> Pages(User user, Guid folderId, BaseItemKind[] kinds, bool isPlayed)
     {
         for (var start = 0; ; start += PageSize)
         {
@@ -79,16 +116,15 @@ public class UserLibrary(IUserManager users, ILibraryManager library, IUserDataM
                 ParentId = folderId,
                 Recursive = true,
                 IncludeItemTypes = kinds,
-                IsPlayed = true,
+                IsPlayed = isPlayed,
                 IsVirtualItem = false,
                 OrderBy = [(ItemSortBy.DatePlayed, SortOrder.Ascending), (ItemSortBy.SortName, SortOrder.Ascending)],
                 StartIndex = start,
                 Limit = PageSize,
             });
-            var data = userData.GetUserDataBatch(page, user);
             foreach (var item in page)
             {
-                yield return (item.GetUserDataKeys()[0], new Play(item.Id, LocalTimeOf(data.GetValueOrDefault(item.Id)?.LastPlayedDate)));
+                yield return item;
             }
 
             if (page.Count < PageSize)

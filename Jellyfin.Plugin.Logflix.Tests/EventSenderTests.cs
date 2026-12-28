@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Jellyfin.Plugin.Logflix.Configuration;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Library;
@@ -32,7 +33,7 @@ public sealed class EventSenderTests : HttpMessageHandler, IDisposable
         _accounts.Update(_userId, _ => new Account(new SignIn("https://logflix.test", "access", "refresh", _time.GetUtcNow(), _time.GetUtcNow().AddHours(1)), []));
         var factory = Substitute.For<IHttpClientFactory>();
         factory.CreateClient(Arg.Any<string>()).Returns(_ => new HttpClient(this, disposeHandler: false));
-        _sender = new EventSender(_accounts, new LogflixClient(factory, _time), new UserLibrary(Substitute.For<IUserManager>(), _library, Substitute.For<IUserDataManager>()), _time, NullLogger<EventSender>.Instance);
+        _sender = new EventSender(_accounts, new LogflixClient(factory, _time), new UserLibrary(Substitute.For<IUserManager>(), _library, Substitute.For<IUserDataManager>()), () => new PluginConfiguration(), _time, NullLogger<EventSender>.Instance);
     }
 
     private static string Tokens => """{"access_token":"access 2","refresh_token":"refresh 2","expires_in":3600}""";
@@ -332,6 +333,66 @@ public sealed class EventSenderTests : HttpMessageHandler, IDisposable
     }
 
     [Fact]
+    public async Task ReadsWhatWasWatchedOnceItIsDueAndAfterWhatIsQueued()
+    {
+        await _sender.SyncAsync(_userId, Cancellation);
+        Assert.Empty(_requests);
+
+        Queue(PlaybackEvent.Finished);
+        _accounts.Update(_userId, account => account with { WatchedSync = new WatchedSync() });
+        _answer = (_, body) => (HttpStatusCode.OK, body.Length > 0 ? Answer(body, _ => "done") : """{"watched":[{"id":1,"mediaType":"movie","tmdbId":603,"seasonNumber":null,"episodeNumber":null,"lastWatchedOn":"2026-12-27"}]}""");
+        await _sender.SyncAsync(_userId, Cancellation);
+        await _sender.SyncAsync(_userId, Cancellation);
+
+        Assert.Equal([true, false], _requests.Select(request => request.Body.Length > 0));
+        // With nothing to mark there is nothing to confirm.
+        Assert.True(OpenStore().Get(_userId).WatchedSync is { IsConfirmed: true, IsDue: false, CheckedAt: not null });
+    }
+
+    [Fact]
+    public async Task ASignInWithoutThePermissionToReadHasToBeRenewed()
+    {
+        _accounts.Update(_userId, account => account with { WatchedSync = new WatchedSync() });
+        _answer = (_, _) => (HttpStatusCode.Forbidden, "");
+
+        await _sender.SyncAsync(_userId, Cancellation);
+
+        Assert.True(Account.WatchedSync is { NeedsLogin: true, IsDue: false });
+        Assert.NotNull(Account.SignIn);
+        Assert.False(_sender.IsFailing(_userId));
+    }
+
+    [Fact]
+    public async Task WhatIsPlayedDoesNotWaitForAReadThatFails()
+    {
+        _accounts.Update(_userId, account => account with { WatchedSync = new WatchedSync() });
+        _answer = (_, body) => body.Length > 0 ? (HttpStatusCode.OK, Answer(body, _ => "done")) : (HttpStatusCode.InternalServerError, "");
+        await _sender.SyncAsync(_userId, Cancellation);
+        Assert.True(_sender.IsFailing(_userId));
+
+        Queue(PlaybackEvent.Finished);
+        await _sender.SyncAsync(_userId, Cancellation);
+
+        Assert.Empty(Account.Queue);
+        Assert.True(Account.WatchedSync is { IsDue: true });
+    }
+
+    [Fact]
+    public async Task AChangeWhileItReadsWins()
+    {
+        _accounts.Update(_userId, account => account with { WatchedSync = new WatchedSync { IsConfirmed = true } });
+        _answer = (_, _) =>
+        {
+            _accounts.Update(_userId, account => account with { WatchedSync = null });
+            return (HttpStatusCode.OK, """{"watched":[]}""");
+        };
+
+        await _sender.SyncAsync(_userId, Cancellation);
+
+        Assert.Null(Account.WatchedSync);
+    }
+
+    [Fact]
     public async Task ARevokedSignInEndsAndKeepsTheQueue()
     {
         Queue(PlaybackEvent.Finished);
@@ -366,7 +427,7 @@ public sealed class EventSenderTests : HttpMessageHandler, IDisposable
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var path = request.RequestUri!.AbsolutePath;
-        var body = await request.Content!.ReadAsStringAsync(cancellationToken);
+        var body = request.Content is { } content ? await content.ReadAsStringAsync(cancellationToken) : "";
         _requests.Add((path, body, request.Headers.Authorization?.ToString(), request.Headers.TryGetValues("Origin", out var origin) ? origin.Single() : null));
         var (status, answer) = _answer(path, body);
         return new HttpResponseMessage(status) { Content = new StringContent(answer, null, "application/json") };

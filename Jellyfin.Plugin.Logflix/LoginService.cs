@@ -36,12 +36,16 @@ public sealed class LoginService(AccountStore accounts, LogflixClient client, Ev
         return state;
     }
 
-    public void Cancel(Guid userId)
+    /// <summary>Returns whether there was a code that waited.</summary>
+    public bool Cancel(Guid userId)
     {
-        if (_logins.TryRemove(userId, out var login))
+        if (!_logins.TryRemove(userId, out var login))
         {
-            login.Waiting.Cancel();
+            return false;
         }
+
+        login.Waiting.Cancel();
+        return login.State.Code is not null;
     }
 
     public void Dispose()
@@ -66,7 +70,11 @@ public sealed class LoginService(AccountStore accounts, LogflixClient client, Ev
                     var signIn = await client.RedeemCodeAsync(serverUrl, code.Code, waiting.Token).ConfigureAwait(false);
                     if (!waiting.IsCancellationRequested)
                     {
-                        accounts.Update(userId, account => account with { SignIn = signIn });
+                        accounts.Update(userId, account => account with
+                        {
+                            SignIn = signIn,
+                            WatchedSync = account.WatchedSync is { } sync ? sync with { IsDue = true, NeedsLogin = false } : null,
+                        });
                         sender.StartOver(userId);
                     }
 

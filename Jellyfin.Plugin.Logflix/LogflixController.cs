@@ -66,12 +66,16 @@ public sealed class OwnAccountAttribute : Attribute, IAuthorizationFilter
 /// <param name="IsFailing">Whether the last try to send did not work.</param>
 /// <param name="Unsent">How many events wait to be sent.</param>
 /// <param name="Import">The import that runs, or the result of the last one.</param>
+/// <param name="WatchedSync">Null while the user has it off.</param>
 /// <param name="Libraries">The libraries the user can leave out.</param>
-public record UserStatus(string ServerUrl, bool IsLinked, bool IsRevoked, bool IsFailing, int Unsent, LastSent? LastSent, ImportStatus? Import, LoginState Login, UserOptions Options, IEnumerable<Library> Libraries);
+public record UserStatus(string ServerUrl, bool IsLinked, bool IsRevoked, bool IsFailing, int Unsent, LastSent? LastSent, ImportStatus? Import, WatchedSyncStatus? WatchedSync, LoginState Login, UserOptions Options, IEnumerable<Library> Libraries);
 
 /// <summary>An import without its lists of items, which can be long.</summary>
 /// <param name="Problem">Why it does not go on: "unreachable", "refused", or the status Logflix answered with.</param>
 public record ImportStatus(bool IsPreview, bool IsStopped, int Total, int Remaining, int New, int Added, int Unchanged, int NotFound, string? Problem);
+
+/// <param name="New">How many titles the user has to confirm.</param>
+public record WatchedSyncStatus(bool IsConfirmed, bool IsDue, bool NeedsLogin, DateTimeOffset? CheckedAt, int New);
 
 /// <param name="Show">The show of an episode.</param>
 /// <param name="Day">The day of the diary entry, or null for none.</param>
@@ -113,6 +117,7 @@ public class LogflixController(AccountStore accounts, LoginService logins, Event
             account.Queue.Count,
             account.LastSent,
             StatusOf(account.Import, sender.ImportProblem(userId)),
+            account.WatchedSync is { } sync ? new(sync.IsConfirmed, sync.IsDue, sync.NeedsLogin, sync.CheckedAt, sync.New.Count) : null,
             logins.Get(userId),
             configuration.OptionsOf(userId),
             libraries);
@@ -153,13 +158,16 @@ public class LogflixController(AccountStore accounts, LoginService logins, Event
             ? NotFound()
             : await logins.StartAsync(userId, Plugin.Instance.Configuration.ServerUrl, cancellationToken).ConfigureAwait(false);
 
-    /// <summary>Forgets the sign-in, what was not sent, and a login that waits.</summary>
+    /// <summary>Cancels a login that waits. Without one, it forgets the sign-in and what was not sent.</summary>
     [HttpDelete("Login")]
     [AdministratorsToo]
     public NoContentResult LogOut(Guid userId)
     {
-        logins.Cancel(userId);
-        accounts.Remove(userId);
+        if (!logins.Cancel(userId))
+        {
+            accounts.Remove(userId);
+        }
+
         return NoContent();
     }
 
@@ -190,6 +198,35 @@ public class LogflixController(AccountStore accounts, LoginService logins, Event
             { IsRunning: true } import => account with { Import = import.Stop() },
             _ => account,
         });
+        return NoContent();
+    }
+
+    /// <summary>What the user would confirm.</summary>
+    [HttpGet("WatchedSync")]
+    public IEnumerable<ImportTitle> GetWatchedSync(Guid userId) => library.TitlesOf(accounts.Get(userId).WatchedSync?.New ?? []);
+
+    /// <summary>Turns it on, which first finds out what it would change, or runs it now.</summary>
+    [HttpPost("WatchedSync")]
+    public ActionResult StartWatchedSync(Guid userId) =>
+        ChangeWatchedSync(userId, sync => (sync ?? new()) with { IsDue = true });
+
+    [HttpPost("WatchedSync/Confirm")]
+    public ActionResult ConfirmWatchedSync(Guid userId) =>
+        ChangeWatchedSync(userId, sync => sync is { IsConfirmed: false, IsDue: false } ? sync.Confirm() : sync);
+
+    /// <summary>Turns it off. What was marked stays.</summary>
+    [HttpDelete("WatchedSync")]
+    public ActionResult StopWatchedSync(Guid userId) => ChangeWatchedSync(userId, _ => null);
+
+    private ActionResult ChangeWatchedSync(Guid userId, Func<WatchedSync?, WatchedSync?> change)
+    {
+        if (accounts.Get(userId).SignIn is null)
+        {
+            return NotFound();
+        }
+
+        accounts.Update(userId, account => account with { WatchedSync = change(account.WatchedSync) });
+        sender.StartOver(userId);
         return NoContent();
     }
 

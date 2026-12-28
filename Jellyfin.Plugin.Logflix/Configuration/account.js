@@ -17,7 +17,7 @@ const texts = {
     logOutConfirm: "Log out? What was not sent yet will be lost.",
     lastSent: (name, date) => `Last sent: ${name}, ${date}.`,
     revoked: "Logflix ended the connection, so what you watch is no longer synced. Log in again to go on.",
-    failing: "Could not send to Logflix. This is tried again automatically, and nothing that waits is lost.",
+    failing: "Could not sync everything with Logflix. This is tried again automatically, and nothing that waits is lost.",
     stuck: (reason, count) => `${reason} Still to go: ${count}. This is tried again every minute, and nothing is lost.`,
     unreachableNow: "Logflix can't be reached right now.",
     refused: "Logflix can't take these titles right now.",
@@ -37,6 +37,16 @@ const texts = {
     stopped: (added, unchanged) => `Import stopped. Added: ${added}. Already in Logflix: ${unchanged}.`,
     imported: (added, unchanged) => `Import finished. Added: ${added}. Already in Logflix: ${unchanged}.`,
     notFound: "Cannot be imported, not found on TMDB",
+    watchedOff: "What you watch on Logflix can also be marked as played here. You see a list before anything changes.",
+    watchedOn: (date) => `What you watch on Logflix is marked as played here. Last checked: ${date}.`,
+    watchedChecking: "Checking what you watched on Logflix. You can close this and come back.",
+    watchedNew: "These would be marked as played here. After you confirm, this goes on by itself.",
+    watchedNeedsLogin: "To mark what you watch on Logflix as played here, the plugin needs a permission it did not ask for when you logged in. Log in again to allow it.",
+    turnOn: "Mark what I watched on Logflix",
+    confirmWatched: (count) => `Mark ${count} ${count === "1" ? "title" : "titles"} as played`,
+    syncNow: "Sync now",
+    turnOff: "Turn off",
+    undated: "no date",
     sync: "What to sync",
     movies: "Movies",
     shows: "Shows",
@@ -63,7 +73,7 @@ const texts = {
     logOutConfirm: "Sair? O que ainda não foi enviado será perdido.",
     lastSent: (name, date) => `Último envio: ${name}, ${date}.`,
     revoked: "O Logflix encerrou a conexão, então o que você assiste não é mais sincronizado. Entre de novo para continuar.",
-    failing: "Não foi possível enviar ao Logflix. O envio é repetido automaticamente, e nada do que está aguardando se perde.",
+    failing: "Não foi possível sincronizar tudo com o Logflix. Uma nova tentativa é feita automaticamente, e nada do que está aguardando se perde.",
     stuck: (reason, count) => `${reason} Ainda faltam: ${count}. Uma nova tentativa é feita a cada minuto, e nada se perde.`,
     unreachableNow: "Não é possível acessar o Logflix no momento.",
     refused: "O Logflix não consegue receber estes títulos no momento.",
@@ -83,6 +93,16 @@ const texts = {
     stopped: (added, unchanged) => `Importação interrompida. Adicionados: ${added}. Já estavam no Logflix: ${unchanged}.`,
     imported: (added, unchanged) => `Importação concluída. Adicionados: ${added}. Já estavam no Logflix: ${unchanged}.`,
     notFound: "Não podem ser importados, não encontrados no TMDB",
+    watchedOff: "O que você assiste no Logflix também pode ser marcado como assistido aqui. Você vê uma lista antes de qualquer mudança.",
+    watchedOn: (date) => `O que você assiste no Logflix é marcado como assistido aqui. Última verificação: ${date}.`,
+    watchedChecking: "Verificando o que você assistiu no Logflix. Você pode fechar isto e voltar depois.",
+    watchedNew: "Estes seriam marcados como assistidos aqui. Depois que você confirmar, isto continua sozinho.",
+    watchedNeedsLogin: "Para marcar aqui o que você assiste no Logflix, o plugin precisa de uma permissão que não pediu quando você entrou. Entre de novo para autorizar.",
+    turnOn: "Marcar o que assisti no Logflix",
+    confirmWatched: (count) => `Marcar ${count} ${count === "1" ? "título como assistido" : "títulos como assistidos"}`,
+    syncNow: "Sincronizar agora",
+    turnOff: "Desativar",
+    undated: "sem data",
     sync: "O que sincronizar",
     movies: "Filmes",
     shows: "Séries",
@@ -104,6 +124,8 @@ const style = `
   .logflixAccount a { color: inherit; text-decoration: underline; }
   .logflixAccount button, .logflixDialog header button { font: inherit; color: inherit; cursor: pointer; }
   .logflixAccount button { margin: 0 0 0.5em; padding: 0.6em 1.2em; border: 1px solid; border-radius: 0.2em; background: none; }
+  /* A button shows once it has a text, and that is all that shows or hides it. */
+  .logflixAccount button:empty { display: none; }
   .logflixAccount button.primary {
     border-color: transparent; background: var(--jf-palette-primary-main, #00a4dc); color: var(--jf-palette-primary-contrastText, #000);
   }
@@ -111,7 +133,7 @@ const style = `
   @supports (color: contrast-color(red)) {
     .logflixAccount button.primary { color: contrast-color(var(--jf-palette-primary-main, #00a4dc)); }
   }
-  .logflixAccount [data-part="titles"] { max-height: 40vh; margin: 1em 0; overflow-y: auto; }
+  .logflixAccount [data-part$="itles"] { max-height: 40vh; margin: 1em 0; overflow-y: auto; }
   .logflixAccount summary { padding: 0.3em 0; cursor: pointer; }
   .logflixAccount ul { margin: 0; padding: 0 0.5em 0.5em 1.2em; list-style: none; }
   .logflixAccount li { display: flex; justify-content: space-between; gap: 1em; }
@@ -161,7 +183,13 @@ const form = `
       <button type="button" class="primary" data-part="confirmImport"></button>
       <button type="button" data-part="startImport" data-text="startImport"></button>
       <button type="button" data-part="stopImport"></button>
-      <button type="button" data-log-out data-text="logOut"></button>
+      <p data-part="watched" role="status"></p>
+      <div data-part="watchedTitles"></div>
+      <button type="button" class="primary" data-part="confirmWatched"></button>
+      <button type="button" class="primary" data-part="logInAgain"></button>
+      <button type="button" data-part="syncWatched"></button>
+      <button type="button" data-part="stopWatched"></button>
+      <p><button type="button" data-log-out data-text="logOut"></button></p>
     </section>
     <form>
       <fieldset>
@@ -218,7 +246,7 @@ export function showAccount(root) {
   async function showStatus() {
     const status = await request("GET");
     if (!status) return null;
-    const { IsLinked, IsRevoked, IsFailing, Unsent, LastSent, Import, Login } = status;
+    const { IsLinked, IsRevoked, IsFailing, Unsent, LastSent, Import, WatchedSync, Login } = status;
     part("message").textContent = text[Login.Problem] ?? "";
     part("code").textContent = Login.Code ?? "";
     part("address").textContent = Login.Address ?? "";
@@ -229,10 +257,11 @@ export function showAccount(root) {
       : "";
     part("connect").hidden = IsRevoked;
     part("lastSent").textContent = LastSent
-      ? text.lastSent(LastSent.Name, new Date(LastSent.At).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }))
+      ? text.lastSent(LastSent.Name, formatTime(LastSent.At))
       : "";
     part("unsent").textContent = Unsent ? `${text.unsent} ${Unsent}` : "";
     await showImport(Import);
+    await showWatchedSync(WatchedSync);
     show(Login.Code ? "waiting" : IsLinked ? "linked" : "loggedOut");
     return status;
   }
@@ -249,28 +278,51 @@ export function showAccount(root) {
     // First, so that nobody confirms a list they do not see yet.
     const titles = !isRunning && (isReady || state?.NotFound) ? await request("GET", "/Import") : null;
     if (shown !== shownImport) return;
-    part("startImport").hidden = (isRunning && !state.Problem) || isReady;
-    part("startImport").textContent = isRunning ? text.tryAgain : text.startImport;
-    part("confirmImport").hidden = !isReady;
-    part("confirmImport").textContent = text.confirmImport(number(state?.New ?? 0));
-    part("stopImport").hidden = !isRunning && !isReady;
-    part("stopImport").textContent = state?.IsPreview ? text.cancel : text.stopImport;
+    part("startImport").textContent = isReady ? "" : !isRunning ? text.startImport : state.Problem ? text.tryAgain : "";
+    part("confirmImport").textContent = isReady ? text.confirmImport(number(state.New)) : "";
+    part("stopImport").textContent = !isRunning && !isReady ? "" : state.IsPreview ? text.cancel : text.stopImport;
     part("import").textContent = state ? describe(state) : "";
-    const shows = new Map();
-    for (const title of titles?.New ?? []) shows.set(title.Show, shows.get(title.Show) ?? []).get(title.Show).push(title);
     part("titles").replaceChildren(
-      ...Array.from(shows, ([show, items]) => {
-        const count = number(items.length);
-        return listTitles(show ? text.episodes(show, count) : `${text.movies}: ${count}`, items.map(({ Name, Day }) => [Name, formatDay(Day)]));
-      }),
+      ...listByShow(titles?.New ?? [], text.noDay),
       ...(titles?.NotFound.length
         ? [listTitles(`${text.notFound}: ${number(titles.NotFound.length)}`, titles.NotFound.map(({ Show, Name }) => [Show ? `${Show} ${Name}` : Name]))]
         : []),
     );
   }
 
+  // Not undefined, which is the state while it is off: Jellyfin leaves out what is null.
+  let shownWatchedSync = null;
+
+  async function showWatchedSync(state) {
+    if (JSON.stringify(state) === shownWatchedSync) return;
+    shownWatchedSync = JSON.stringify(state);
+    const { IsConfirmed, IsDue, NeedsLogin, CheckedAt, New } = state ?? {};
+    const isReady = Boolean(New && !IsDue && !NeedsLogin);
+    part("watched").textContent = !state ? text.watchedOff
+      : NeedsLogin ? text.watchedNeedsLogin
+      : IsDue ? text.watchedChecking
+      : isReady ? text.watchedNew
+      : text.watchedOn(formatTime(CheckedAt));
+    part("confirmWatched").textContent = isReady ? text.confirmWatched(number(New)) : "";
+    part("logInAgain").textContent = NeedsLogin ? text.logIn : "";
+    part("syncWatched").textContent = !state ? text.turnOn : IsConfirmed && !IsDue && !NeedsLogin ? text.syncNow : "";
+    part("stopWatched").textContent = !state ? "" : IsConfirmed ? text.turnOff : text.cancel;
+    part("watchedTitles").replaceChildren(...(isReady ? listByShow(await request("GET", "/WatchedSync") ?? [], text.undated) : []));
+  }
+
+  const formatTime = (at) => new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
   // Without a time zone the day is read as local, so it stays the same day everywhere.
-  const formatDay = (day) => (day ? new Date(`${day}T00:00`).toLocaleDateString(undefined, { dateStyle: "medium" }) : text.noDay);
+  const formatDay = (day) => new Date(`${day}T00:00`).toLocaleDateString(undefined, { dateStyle: "medium" });
+
+  function listByShow(titles, noDay) {
+    const shows = new Map();
+    for (const title of titles) shows.set(title.Show, shows.get(title.Show) ?? []).get(title.Show).push(title);
+    return Array.from(shows, ([show, items]) => {
+      const count = number(items.length);
+      return listTitles(show ? text.episodes(show, count) : `${text.movies}: ${count}`, items.map(({ Name, Day }) => [Name, Day ? formatDay(Day) : noDay]));
+    });
+  }
 
   const describeProblem = (problem) =>
     problem === "unreachable" ? text.unreachableNow : problem === "refused" ? text.refused : text.answered(problem);
@@ -301,7 +353,7 @@ export function showAccount(root) {
   async function poll() {
     clearTimeout(timer);
     const status = await showStatus();
-    const isBusy = status?.Login.Code || status?.Import?.Remaining || (status?.IsLinked && (status.IsFailing || status.Unsent));
+    const isBusy = status?.Login.Code || status?.Import?.Remaining || (status?.IsLinked && (status.IsFailing || status.Unsent || status.WatchedSync?.IsDue));
     if (isBusy && root.isConnected) {
       clearTimeout(timer);
       timer = setTimeout(run(poll), status.Import?.Remaining ? 500 : 2000);
@@ -340,11 +392,21 @@ export function showAccount(root) {
     }
   };
 
-  part("logIn").addEventListener("click", run(async () => {
-    const login = await request("POST", "/Login");
-    await poll();
-    if (login?.Problem) part("message").textContent = text[login.Problem];
-  }));
+  for (const name of ["logIn", "logInAgain"])
+    part(name).addEventListener("click", run(async () => {
+      const login = await request("POST", "/Login");
+      await poll();
+      if (login?.Problem) part("message").textContent = text[login.Problem];
+    }));
+  for (const [name, method, path] of [
+    ["syncWatched", "POST", "/WatchedSync"],
+    ["confirmWatched", "POST", "/WatchedSync/Confirm"],
+    ["stopWatched", "DELETE", "/WatchedSync"],
+  ])
+    part(name).addEventListener("click", run(async () => {
+      await request(method, path);
+      await poll();
+    }));
   part("startImport").addEventListener("click", run(async () => {
     await request("POST", "/Import");
     await poll();
@@ -361,9 +423,10 @@ export function showAccount(root) {
   }));
   for (const button of root.querySelectorAll("[data-log-out]"))
     button.addEventListener("click", run(async () => {
-      if ((part("unsent").textContent || !part("stopImport").hidden) && !confirm(text.logOutConfirm)) return;
+      const isLogin = button.closest('[data-show="waiting"]');
+      if (!isLogin && (part("unsent").textContent || part("stopImport").textContent) && !confirm(text.logOutConfirm)) return;
       await request("DELETE", "/Login");
-      await showStatus();
+      await poll();
     }));
   root.querySelector("form").addEventListener("submit", run(async () => {
     await request("PUT", "/Options", {

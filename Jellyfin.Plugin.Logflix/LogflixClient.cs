@@ -28,7 +28,7 @@ public class LogflixClient(IHttpClientFactory httpClientFactory, TimeProvider ti
     private const string Resource = "urn:logflix:playback";
 
     public Task<DeviceCode> RequestCodeAsync(string serverUrl, CancellationToken cancellationToken) =>
-        PostFormAsync<DeviceCode>(serverUrl, "api/auth/device/code", new() { ["scope"] = "offline_access playback:write", ["resource"] = Resource }, cancellationToken);
+        PostFormAsync<DeviceCode>(serverUrl, "api/auth/device/code", new() { ["scope"] = "offline_access playback:write playback:read", ["resource"] = Resource }, cancellationToken);
 
     /// <summary>Asks whether the user allowed the code yet. Until then it throws <c>authorization_pending</c>.</summary>
     public Task<SignIn> RedeemCodeAsync(string serverUrl, string deviceCode, CancellationToken cancellationToken) =>
@@ -47,6 +47,15 @@ public class LogflixClient(IHttpClientFactory httpClientFactory, TimeProvider ti
         response.EnsureSuccessStatusCode();
         var answer = await response.Content.ReadFromJsonAsync<Answer>(cancellationToken).ConfigureAwait(false);
         return answer!.Results.ToDictionary(result => result.Id, result => result.Status);
+    }
+
+    public async Task<IReadOnlyList<WatchedTitle>> GetWatchedAsync(SignIn signIn, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, AddressOf(signIn.ServerUrl, "api/playback"));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", signIn.AccessToken);
+        using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<WatchedList>(cancellationToken).ConfigureAwait(false))!.Watched;
     }
 
     private static Uri AddressOf(string serverUrl, string path) => new(new Uri(serverUrl.TrimEnd('/') + "/"), path);
@@ -85,6 +94,8 @@ public class LogflixClient(IHttpClientFactory httpClientFactory, TimeProvider ti
         [property: JsonPropertyName("expires_in")] int ExpiresInSeconds);
 
     private record Refusal(string? Error);
+
+    private record WatchedList(WatchedTitle[] Watched);
 
     private record Answer(Result[] Results);
 

@@ -6,3 +6,4 @@ TestResults/
 .vs/
 .vscode/
 *.user
+node_modules/
