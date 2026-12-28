@@ -5,7 +5,7 @@ using MediaBrowser.Controller.Providers;
 
 namespace Jellyfin.Plugin.Logflix;
 
-/// <summary>Links movies and shows to their page on Logflix, and episodes to that of their show.</summary>
+/// <summary>Links movies, shows and episodes to their page on Logflix.</summary>
 public class ExternalUrlProvider : IExternalUrlProvider
 {
     public string Name => "Logflix";
@@ -20,6 +20,9 @@ public class ExternalUrlProvider : IExternalUrlProvider
     {
         Movie when EventMapper.TmdbIdOf(item) is { } id => $"movie/{id}",
         Series when EventMapper.TmdbIdOf(item) is { } id => $"tv/{id}",
+        Episode { Series: { } series, ParentIndexNumber: { } season, IndexNumber: { } episode } when PathOf(series) is { } show =>
+            $"{show}/seasons/{season}/episodes/{episode}",
+        // Without its numbers, the closest is the show.
         Episode { Series: { } series } => PathOf(series),
         _ => null,
     };

@@ -9,6 +9,8 @@ using Xunit;
 
 namespace Jellyfin.Plugin.Logflix.Tests;
 
+// The classes in this collection replace a global of Jellyfin, so they take turns.
+[Collection(nameof(ILibraryManager))]
 public class EventMapperTests
 {
     private static readonly DateTimeOffset _at = new(2026, 12, 28, 23, 30, 0, TimeSpan.FromHours(-3));
