@@ -1,7 +1,7 @@
 ---
 name: "Logflix"
 guid: "ec717851-2e41-4d8d-b417-60f3e6bf267e"
-version: "0.1.0.0"
+version: "0.2.0.0"
 targetAbi: "12.2.0.0"
 framework: "net10.0"
 owner: "logflix"
@@ -16,8 +16,7 @@ imageUrl: "https://raw.githubusercontent.com/logflix/jellyfin-plugin-logflix/mai
 artifacts:
   - "Jellyfin.Plugin.Logflix.dll"
 changelog: |-
-  First version:
-  - Sends what you finish, stop halfway, mark as played or make a favorite to Logflix
-  - Imports what you already watched
-  - Marks what you watched on Logflix as played, if you turn it on
-  - Shows your Logflix watchlist as a playlist, if you turn it on
+  A new dialog:
+  - Has a look of its own, on phones and on larger screens, in light and dark themes
+  - Shows what goes to Logflix and what comes back side by side
+  - Has switches that save at once, so there is no Save button
