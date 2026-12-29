@@ -1,4 +1,4 @@
-// The form where users connect their account. The menu entry opens it in a dialog, and the page at /logflix shows it too.
+// Where users connect their account. The menu entry opens it in a dialog, and the page at /logflix shows it too.
 const server = new URL("..", import.meta.url);
 
 const texts = {
@@ -7,23 +7,34 @@ const texts = {
     signedOut: "Sign in to Jellyfin in this browser, then come back to this page.",
     openJellyfin: "Open Jellyfin",
     openLogflix: "Open Logflix",
-    loggedOut: "Connect your Logflix account to sync what you watch.",
-    logIn: "Log in",
-    openAddress: "To log in, open this address and allow the code:",
-    waiting: "This updates once you allow the code.",
+    loggedOut: "Watch here, and Logflix remembers",
+    loggedOutDetail: "What you finish in Jellyfin is marked as watched and added to your diary.",
+    logIn: "Log in to Logflix",
+    allowCode: "Allow this code on Logflix",
+    allowCodeDetail: "Check that Logflix shows the same code.",
+    otherDevice: "On another device, open this address and type the code:",
+    waiting: "This screen goes on by itself.",
     cancel: "Cancel",
-    linked: "You are logged in to Logflix.",
+    synced: "Everything is synced",
+    nothingSent: "What you finish here goes to Logflix.",
+    syncing: "Syncing now",
+    importingNow: "Importing what you watched",
+    importWaits: "The import is waiting",
+    waits: (count) => `${count} ${count === "1" ? "change is" : "changes are"} waiting`,
+    notSynced: "Not everything is synced",
+    needsLogin: "Logflix needs your permission",
+    needsLoginDetail: "Log in again to allow what you turned on.",
     logOut: "Log out",
     logOutConfirm: "Log out? What was not sent yet will be lost.",
     lastSent: (name, date) => `Last sent: ${name}, ${date}.`,
-    revoked: "Logflix ended the connection, so what you watch is no longer synced. Log in again to go on.",
+    revoked: "Logflix ended the connection",
+    revokedDetail: "What you watch is no longer synced. Log in again to go on.",
     failing: "Could not sync everything with Logflix. This is tried again automatically, and nothing that waits is lost.",
     stuck: (reason, count) => `${reason} Still to go: ${count}. This is tried again every minute, and nothing is lost.`,
     unreachableNow: "Logflix can't be reached right now.",
     refused: "Logflix can't take these titles right now.",
     answered: (status) => `Logflix has a problem right now (error ${status}).`,
     tryAgain: "Try again",
-    unsent: "Waiting to be sent:",
     startImport: "Import what you already watched",
     stopImport: "Stop",
     confirmImport: (count) => `Import ${count} ${count === "1" ? "title" : "titles"}`,
@@ -68,23 +79,34 @@ const texts = {
     signedOut: "Entre no Jellyfin neste navegador e depois volte a esta página.",
     openJellyfin: "Abrir o Jellyfin",
     openLogflix: "Abrir o Logflix",
-    loggedOut: "Conecte sua conta do Logflix para sincronizar o que você assiste.",
-    logIn: "Entrar",
-    openAddress: "Para entrar, abra este endereço e autorize o código:",
-    waiting: "Isto é atualizado assim que você autorizar o código.",
+    loggedOut: "Assista aqui, e o Logflix lembra",
+    loggedOutDetail: "O que você termina no Jellyfin é marcado como assistido e vai para o seu diário.",
+    logIn: "Entrar no Logflix",
+    allowCode: "Autorize este código no Logflix",
+    allowCodeDetail: "Confira se o Logflix mostra o mesmo código.",
+    otherDevice: "Em outro aparelho, abra este endereço e digite o código:",
+    waiting: "Esta tela continua sozinha.",
     cancel: "Cancelar",
-    linked: "Você está conectado ao Logflix.",
+    synced: "Tudo sincronizado",
+    nothingSent: "O que você termina aqui vai para o Logflix.",
+    syncing: "Sincronizando",
+    importingNow: "Importando o que você assistiu",
+    importWaits: "A importação está aguardando",
+    waits: (count) => `${count} ${count === "1" ? "mudança aguarda" : "mudanças aguardam"} envio`,
+    notSynced: "Nem tudo está sincronizado",
+    needsLogin: "O Logflix precisa da sua permissão",
+    needsLoginDetail: "Entre de novo para autorizar o que você ativou.",
     logOut: "Sair",
     logOutConfirm: "Sair? O que ainda não foi enviado será perdido.",
     lastSent: (name, date) => `Último envio: ${name}, ${date}.`,
-    revoked: "O Logflix encerrou a conexão, então o que você assiste não é mais sincronizado. Entre de novo para continuar.",
+    revoked: "O Logflix encerrou a conexão",
+    revokedDetail: "O que você assiste não é mais sincronizado. Entre de novo para continuar.",
     failing: "Não foi possível sincronizar tudo com o Logflix. Uma nova tentativa é feita automaticamente, e nada do que está aguardando se perde.",
     stuck: (reason, count) => `${reason} Ainda faltam: ${count}. Uma nova tentativa é feita a cada minuto, e nada se perde.`,
     unreachableNow: "Não é possível acessar o Logflix no momento.",
     refused: "O Logflix não consegue receber estes títulos no momento.",
     answered: (status) => `O Logflix está com um problema no momento (erro ${status}).`,
     tryAgain: "Tentar de novo",
-    unsent: "Aguardando envio:",
     startImport: "Importar o que você já assistiu",
     stopImport: "Parar",
     confirmImport: (count) => `Importar ${count} ${count === "1" ? "título" : "títulos"}`,
@@ -126,98 +148,152 @@ const texts = {
   },
 };
 const text = document.documentElement.lang.startsWith("pt") ? texts.pt : texts.en;
-const number = (value) => value.toLocaleString(text === texts.pt ? "pt-BR" : "en");
+const language = text === texts.pt ? "pt" : "en";
+// The browser's own variant of the language that shows, which knows how the user writes dates.
+const locale = navigator.languages.find((name) => name.startsWith(language)) ?? (language === "pt" ? "pt-BR" : "en");
+const number = (value) => value.toLocaleString(locale);
 
-// The colors are those of the theme that Jellyfin's web app shows. The page has none, so it falls back to its own.
+// All of it lives in a shadow root, with colors of its own: themes restyle Jellyfin's buttons and texts in ways that made these unreadable.
 const style = `
-  .logflixAccount { line-height: 1.5; }
-  .logflixAccount a { color: inherit; text-decoration: underline; }
-  .logflixAccount button, .logflixDialog header button { font: inherit; color: inherit; cursor: pointer; }
-  .logflixAccount button { margin: 0 0 0.5em; padding: 0.6em 1.2em; border: 1px solid; border-radius: 0.2em; background: none; }
-  /* A button shows once it has a text, and that is all that shows or hides it. */
-  .logflixAccount button:empty { display: none; }
-  .logflixAccount button.primary {
-    border-color: transparent; background: var(--jf-palette-primary-main, #00a4dc); color: var(--jf-palette-primary-contrastText, #000);
+  :host { all: initial; }
+  * { box-sizing: border-box; }
+  [hidden], button:empty { display: none !important; }
+  .surface {
+    --surface: light-dark(#fff, #252529); --ink: light-dark(#1f1d26, #f6f5f4); --dim: light-dark(#5e5c64, #b5b3b9);
+    --line: light-dark(#00000618, #ffffff1c); --well: light-dark(#f3f1ef, #1a1a1d); --field: light-dark(#8b8990, #85838b);
+    --bucket: #f95428; --cream: light-dark(#e4dfd8, #f2f2f2); --butter: #f7b239; --onButter: #2b1a00;
+    overflow: hidden; padding: 0; border: 0; border-radius: 1rem; background: var(--surface); color: var(--ink);
+    font: 400 0.9375rem/1.45 "Noto Sans", system-ui, sans-serif;
   }
-  /* Some themes change the background but not the text that goes on it. */
-  @supports (color: contrast-color(red)) {
-    .logflixAccount button.primary { color: contrast-color(var(--jf-palette-primary-main, #00a4dc)); }
-  }
-  .logflixAccount [data-part$="itles"] { max-height: 40vh; margin: 1em 0; overflow-y: auto; }
-  .logflixAccount summary { padding: 0.3em 0; cursor: pointer; }
-  .logflixAccount ul { margin: 0; padding: 0 0.5em 0.5em 1.2em; list-style: none; }
-  .logflixAccount li { display: flex; justify-content: space-between; gap: 1em; }
-  .logflixAccount li span:last-child { flex-shrink: 0; }
-  .logflixAccount [data-part="problem"]:not(:empty) { padding-left: 0.8em; border-left: 0.25em solid var(--jf-palette-error-main, #c62828); }
-  .logflixAccount fieldset { margin: 1.5em 0; padding: 0; border: 0; }
-  .logflixAccount legend { padding: 0; font-weight: bold; }
-  .logflixAccount label { display: block; padding: 0.3em 0; }
-  .logflixAccount input { width: 1.1em; height: 1.1em; margin: 0 0.5em 0 0; vertical-align: -0.15em; accent-color: var(--jf-palette-primary-main, #00a4dc); }
-  .logflixAccount [data-part="code"] { margin: 0.5em 0; font-size: 2em; letter-spacing: 0.15em; }
-  .logflixDialog {
-    box-sizing: border-box; width: min(30em, 100vw - 2em); max-height: calc(100dvh - 2em); padding: 0; overflow: hidden; border: 0; border-radius: 0.3em;
-    background: var(--jf-palette-background-paper, Canvas); color: var(--jf-palette-text-primary, CanvasText); color-scheme: dark;
-  }
-  :is([data-theme="light"], [data-theme="appletv"]) .logflixDialog { color-scheme: light; }
-  .logflixDialog::backdrop { background: rgb(0 0 0 / 0.6); }
+  dialog { width: min(32rem, 100vw - 2rem); max-height: calc(100dvh - 2rem); color-scheme: dark; }
+  dialog.light { color-scheme: light; }
+  dialog:focus { outline: 0; }
+  dialog::backdrop { background: rgb(0 0 0 / 0.6); }
+  .page { max-width: 32rem; margin: 0 auto; color-scheme: light dark; }
   /* Only what is below the title scrolls, so that the button to close it stays in reach. */
-  .logflixDialog > div { display: flex; flex-direction: column; max-height: inherit; }
-  .logflixDialog header { display: flex; justify-content: space-between; align-items: center; padding: 1.5em 1.5em 0.5em; }
-  .logflixDialog header + div { overflow-y: auto; padding: 0 1.5em 1.5em; }
-  .logflixDialog h2 { margin: 0; }
-  .logflixDialog img { width: 1.2em; height: 1.2em; vertical-align: -0.2em; }
-  .logflixDialog header button { width: 2.5em; height: 2.5em; margin: -0.5em; border: 0; border-radius: 50%; background: none; }
+  .frame { display: flex; flex-direction: column; max-height: inherit; }
+  /* The rim of the popcorn bucket in the icon. It moves while something syncs, and is gray when it can't. */
+  .rim {
+    flex: none; height: 1.5rem; background: repeating-linear-gradient(90deg, var(--bucket) 0 1.5rem, var(--cream) 0 3rem);
+    mask: linear-gradient(#000 0 0) top / 100% 0.75rem no-repeat, radial-gradient(circle at 50% 0, #000 0.73rem, #0000 0.76rem) 0 0.75rem / 1.5rem 0.75rem repeat-x;
+  }
+  [data-state="busy"] .rim { animation: move 1.6s linear infinite; }
+  [data-state="trouble"] .rim { --bucket: #77767b; --cream: #c0bfbc; }
+  @keyframes move { to { background-position-x: 3rem; } }
+  @media (prefers-reduced-motion: reduce) { [data-state="busy"] .rim { animation: none; } }
+  header { display: flex; align-items: center; gap: 0.6rem; min-height: 3.75rem; padding: 0.75rem 1rem 0.25rem 1.75rem; font-weight: 600; }
+  header img { width: 1.5rem; height: 1.5rem; }
+  header button { width: 2.75rem; margin-left: auto; padding: 0; border-radius: 50%; background: none; }
+  header svg { width: 1.1rem; }
+  .body { min-height: 10rem; padding: 0 1.75rem 1.5rem; overflow-y: auto; }
+  .big { display: block; width: 5rem; height: 5rem; margin: 0.5rem 0 0.75rem; }
+  .frame:has(.big:not([hidden])) header img { display: none; }
+  h1 { margin: 0.25rem 0 0.4rem; font: 500 2rem/1.12 "Logflix Newsreader", Georgia, serif; letter-spacing: -0.01em; text-wrap: balance; }
+  p { margin: 0 0 1rem; text-wrap: pretty; }
+  p:empty, .list:empty { display: none; }
+  .dim { color: var(--dim); }
+  .message { padding: 0.75rem 1rem; border-radius: 0.75rem; background: var(--well); }
+  a { color: inherit; text-underline-offset: 0.2em; }
+  button, .button {
+    display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; margin: 0; padding: 0.4rem 1.1rem;
+    border: 0; border-radius: 0.6rem; background: light-dark(#0000060f, #ffffff1a); color: inherit;
+    font: inherit; font-weight: 600; text-decoration: none; cursor: pointer;
+  }
+  .main { background: var(--butter); color: var(--onButter); }
+  :focus-visible { outline: 3px solid var(--butter); outline-offset: 2px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 1rem; }
+  .actions .wide { flex: 1; }
+  .code { display: flex; gap: 0.35rem; margin: 0 0 1.25rem; font: 500 1.75rem/1 "Logflix Newsreader", Georgia, serif; }
+  .code span { flex: 1; display: grid; place-items: center; height: 3.5rem; padding-top: 0.25rem; border-radius: 0.4rem; background: var(--well); }
+  .list { max-height: 15rem; margin: 0 0 1rem; overflow-y: auto; font-size: 0.875rem; }
+  .list summary { padding: 0.5rem 0; border-top: 1px solid var(--line); font-weight: 550; cursor: pointer; }
+  .list ul { margin: 0; padding: 0 0 0.5rem 0.9rem; list-style: none; }
+  .list li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.15rem 0; color: var(--dim); }
+  .list li span:last-child { flex-shrink: 0; }
+  fieldset { margin: 1.5rem 0; padding: 0; border: 0; }
+  legend { padding: 0; font-weight: 650; }
+  label { display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; }
+  input { width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--bucket); }
+  @media (max-width: 44rem) {
+    dialog.surface { width: 100vw; max-width: 100vw; max-height: calc(100dvh - 2.5rem); margin: auto 0 0; border-radius: 1.25rem 1.25rem 0 0; }
+    header { padding: 0.75rem 0.6rem 0.25rem 1.25rem; }
+    .body { padding-inline: 1.25rem; }
+    h1 { font-size: 1.75rem; }
+  }
 `;
+
+const icon = new URL("logflix/icon.svg", server);
 
 const form = `
   <style>${style}</style>
-  <p data-part="message" role="status"></p>
-  <p data-show="signedOut" hidden><span data-text="signedOut"></span> <a href="${server}web/" data-text="openJellyfin"></a></p>
-  <div data-part="account" hidden>
-    <p data-part="problem"></p>
-    <p data-part="unsent"></p>
-    <section data-show="loggedOut" hidden>
-      <p data-part="connect" data-text="loggedOut"></p>
-      <button type="button" class="primary" data-part="logIn" data-text="logIn"></button>
-    </section>
-    <section data-show="waiting" hidden>
-      <p><span data-text="openAddress"></span> <a data-part="address" target="_blank" rel="noopener noreferrer"></a></p>
-      <p data-part="code"></p>
-      <p data-text="waiting"></p>
-      <button type="button" data-log-out data-text="cancel"></button>
-    </section>
-    <section data-show="linked" hidden>
-      <p><span data-text="linked"></span> <span data-part="lastSent"></span></p>
-      <p data-part="import" role="status"></p>
-      <div data-part="titles"></div>
-      <button type="button" class="primary" data-part="confirmImport"></button>
-      <button type="button" data-part="startImport" data-text="startImport"></button>
-      <button type="button" data-part="stopImport"></button>
-      <p data-part="watched" role="status"></p>
-      <div data-part="watchedTitles"></div>
-      <button type="button" class="primary" data-part="confirmWatched"></button>
-      <button type="button" class="primary" data-part="logInAgain"></button>
-      <button type="button" data-part="syncWatched"></button>
-      <button type="button" data-part="stopWatched"></button>
-      <p data-part="watchlist" role="status"></p>
-      <button type="button" class="primary" data-part="logInForWatchlist"></button>
-      <button type="button" data-part="syncWatchlist"></button>
-      <button type="button" data-part="stopWatchlist"></button>
-      <p><button type="button" data-log-out data-text="logOut"></button></p>
-    </section>
-    <form>
-      <fieldset>
-        <legend data-text="sync"></legend>
-        <label><input type="checkbox" data-part="movies" /><span data-text="movies"></span></label>
-        <label><input type="checkbox" data-part="shows" /><span data-text="shows"></span></label>
-      </fieldset>
-      <fieldset>
-        <legend data-text="excluded"></legend>
-        <div data-part="libraries"></div>
-      </fieldset>
-      <button class="primary" data-text="save"></button>
-    </form>
-    <p><a data-part="logflix" target="_blank" rel="noopener" data-text="openLogflix"></a></p>
+  <div class="frame">
+    <div class="rim"></div>
+    <header>
+      <img src="${icon}" alt="" />
+      <span>Logflix</span>
+      <button type="button" data-part="close" hidden>
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m2 2 12 12M14 2 2 14" /></svg>
+      </button>
+    </header>
+    <div class="body">
+      <p class="message" data-part="message" role="status"></p>
+      <p data-show="signedOut" hidden><span data-text="signedOut"></span> <a href="${server}web/" data-text="openJellyfin"></a></p>
+      <div data-part="account" hidden>
+        <img class="big" data-show="loggedOut" src="${icon}" alt="" hidden />
+        <div role="status">
+          <h1 data-part="headline"></h1>
+          <p class="dim" data-part="detail"></p>
+        </div>
+        <section data-show="loggedOut" hidden>
+          <div class="actions"><button type="button" class="main wide" data-part="logIn" data-text="logIn"></button></div>
+        </section>
+        <section data-show="waiting" hidden>
+          <div class="code" data-part="code" role="img"></div>
+          <div class="actions">
+            <a class="button main wide" data-part="addressWithCode" target="_blank" rel="noopener noreferrer" data-text="openLogflix"></a>
+            <button type="button" data-log-out data-text="cancel"></button>
+          </div>
+          <p class="dim"><span data-text="otherDevice"></span> <a data-part="address" target="_blank" rel="noopener noreferrer"></a>. <span data-text="waiting"></span></p>
+        </section>
+        <section data-show="linked" hidden>
+          <p data-part="import" role="status"></p>
+          <div class="list" data-part="titles"></div>
+          <div class="actions">
+            <button type="button" class="main" data-part="confirmImport"></button>
+            <button type="button" data-part="startImport" data-text="startImport"></button>
+            <button type="button" data-part="stopImport"></button>
+          </div>
+          <p data-part="watched" role="status"></p>
+          <div class="list" data-part="watchedTitles"></div>
+          <div class="actions">
+            <button type="button" class="main" data-part="confirmWatched"></button>
+            <button type="button" class="main" data-part="logInAgain"></button>
+            <button type="button" data-part="syncWatched"></button>
+            <button type="button" data-part="stopWatched"></button>
+          </div>
+          <p data-part="watchlist" role="status"></p>
+          <div class="actions">
+            <button type="button" class="main" data-part="logInForWatchlist"></button>
+            <button type="button" data-part="syncWatchlist"></button>
+            <button type="button" data-part="stopWatchlist"></button>
+          </div>
+          <div class="actions"><button type="button" data-log-out data-text="logOut"></button></div>
+          <form>
+            <fieldset>
+              <legend data-text="sync"></legend>
+              <label><input type="checkbox" data-part="movies" /><span data-text="movies"></span></label>
+              <label><input type="checkbox" data-part="shows" /><span data-text="shows"></span></label>
+            </fieldset>
+            <fieldset>
+              <legend data-text="excluded"></legend>
+              <div data-part="libraries"></div>
+            </fieldset>
+            <div class="actions"><button class="main" data-text="save"></button></div>
+          </form>
+          <a data-part="logflix" target="_blank" rel="noopener" data-text="openLogflix"></a>
+        </section>
+      </div>
+    </div>
   </div>
 `;
 
@@ -228,9 +304,19 @@ async function findSession() {
   return Servers.find(({ Id, AccessToken }) => Id === info.Id && AccessToken);
 }
 
-/** Shows the form in an element that is in the document already. */
-export function showAccount(root) {
-  root.classList.add("logflixAccount");
+/** Adds the heading's font to the document, since the ones of a shadow root are ignored. */
+function addFont() {
+  if (document.getElementById("logflixFont")) return;
+  const font = document.createElement("style");
+  font.id = "logflixFont";
+  font.textContent = `@font-face { font-family: "Logflix Newsreader"; font-weight: 200 800; src: url("${new URL("logflix/newsreader.woff2", server)}") format("woff2"); }`;
+  document.head.append(font);
+}
+
+/** Shows the form in an element of a shadow root that is in the document already. */
+function showForm(root) {
+  addFont();
+  root.classList.add("surface");
   root.innerHTML = form;
   for (const element of root.querySelectorAll("[data-text]")) element.textContent = text[element.dataset.text];
   const part = (name) => root.querySelector(`[data-part="${name}"]`);
@@ -260,25 +346,43 @@ export function showAccount(root) {
   async function showStatus() {
     const status = await request("GET");
     if (!status) return null;
-    const { IsLinked, IsRevoked, IsFailing, Unsent, LastSent, Import, WatchedSync, Watchlist, Login } = status;
+    const { IsLinked, Import, WatchedSync, Watchlist, Login } = status;
     part("message").textContent = text[Login.Problem] ?? "";
-    part("code").textContent = Login.Code ?? "";
-    part("address").textContent = Login.Address ?? "";
-    part("address").href = Login.AddressWithCode ?? "";
-    part("problem").textContent = IsRevoked ? text.revoked
-      : Import?.Remaining && Import.Problem ? text.stuck(describeProblem(Import.Problem), number(Import.Remaining))
-      : IsFailing ? text.failing
-      : "";
-    part("connect").hidden = IsRevoked;
-    part("lastSent").textContent = LastSent
-      ? text.lastSent(LastSent.Name, formatTime(LastSent.At))
-      : "";
-    part("unsent").textContent = Unsent ? `${text.unsent} ${Unsent}` : "";
+    showCode(Login);
+    const { state, headline, detail } = summarize(status);
+    root.dataset.state = state;
+    // Only what changed, so that a screen reader does not repeat the rest.
+    for (const [name, value] of Object.entries({ headline, detail }))
+      if (part(name).textContent !== value) part(name).textContent = value;
     await showImport(Import);
     await showWatchedSync(WatchedSync);
     showWatchlist(Watchlist);
     show(Login.Code ? "waiting" : IsLinked ? "linked" : "loggedOut");
     return status;
+  }
+
+  function showCode({ Code = "", Address = "", AddressWithCode = "" }) {
+    if (part("code").ariaLabel === Code) return;
+    part("code").ariaLabel = Code;
+    part("code").replaceChildren(...Array.from(Code, (letter) => Object.assign(document.createElement("span"), { textContent: letter })));
+    part("address").textContent = Address.replace(/^https?:\/\//, "");
+    part("address").href = Address;
+    part("addressWithCode").href = AddressWithCode;
+  }
+
+  /** What matters most right now, and whether something goes on or does not work. */
+  function summarize({ IsLinked, IsRevoked, IsFailing, Unsent, LastSent, Import, WatchedSync, Watchlist, Login }) {
+    const say = (state, headline, detail) => ({ state, headline, detail });
+    const lastSent = LastSent ? text.lastSent(LastSent.Name, formatTime(LastSent.At)) : text.nothingSent;
+    if (Login.Code) return say("busy", text.allowCode, text.allowCodeDetail);
+    if (IsRevoked) return say("trouble", text.revoked, text.revokedDetail);
+    if (!IsLinked) return say("", text.loggedOut, text.loggedOutDetail);
+    if (Import?.Remaining && Import.Problem) return say("trouble", text.importWaits, text.stuck(describeProblem(Import.Problem), number(Import.Remaining)));
+    if (IsFailing) return say("trouble", Unsent ? text.waits(number(Unsent)) : text.notSynced, text.failing);
+    if (WatchedSync?.NeedsLogin || Watchlist?.NeedsLogin) return say("trouble", text.needsLogin, text.needsLoginDetail);
+    if (Import?.Remaining && !Import.IsPreview) return say("busy", text.importingNow, lastSent);
+    if (Unsent || Import?.Remaining || WatchedSync?.IsDue || Watchlist?.IsDue) return say("busy", text.syncing, lastSent);
+    return say("", text.synced, lastSent);
   }
 
   let shownImport = null;
@@ -336,10 +440,16 @@ export function showAccount(root) {
     part("stopWatchlist").textContent = !state ? "" : CheckedAt ? text.turnOff : text.cancel;
   }
 
-  const formatTime = (at) => new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  function formatTime(at) {
+    const date = new Date(at);
+    const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86_400_000);
+    if (days !== 0 && days !== -1) return date.toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
+    const day = new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(days, "day");
+    return `${day}, ${date.toLocaleTimeString(locale, { timeStyle: "short" })}`;
+  }
 
   // Without a time zone the day is read as local, so it stays the same day everywhere.
-  const formatDay = (day) => new Date(`${day}T00:00`).toLocaleDateString(undefined, { dateStyle: "medium" });
+  const formatDay = (day) => new Date(`${day}T00:00`).toLocaleDateString(locale, { dateStyle: "medium" });
 
   function listByShow(titles, noDay) {
     const shows = new Map();
@@ -374,11 +484,13 @@ export function showAccount(root) {
   }
 
   let timer;
+  let unsent = 0;
 
   /** Looks again until the code is allowed and everything is sent, or until the form is gone. */
   async function poll() {
     clearTimeout(timer);
     const status = await showStatus();
+    unsent = status?.Unsent ?? 0;
     const isBusy = status?.Login.Code || status?.Import?.Remaining || (status?.IsLinked && (status.IsFailing || status.Unsent || status.WatchedSync?.IsDue || status.Watchlist?.IsDue));
     if (isBusy && root.isConnected) {
       clearTimeout(timer);
@@ -452,7 +564,7 @@ export function showAccount(root) {
   for (const button of root.querySelectorAll("[data-log-out]"))
     button.addEventListener("click", run(async () => {
       const isLogin = button.closest('[data-show="waiting"]');
-      if (!isLogin && (part("unsent").textContent || part("stopImport").textContent) && !confirm(text.logOutConfirm)) return;
+      if (!isLogin && (unsent || part("stopImport").textContent) && !confirm(text.logOutConfirm)) return;
       await request("DELETE", "/Login");
       await poll();
     }));
@@ -468,16 +580,22 @@ export function showAccount(root) {
   return run(start)();
 }
 
+/** Shows the form in an element of a page. */
+export function showAccount(element) {
+  const page = document.createElement("div");
+  page.className = "page";
+  element.attachShadow({ mode: "open" }).append(page);
+  return showForm(page);
+}
+
 /** Opens the form over Jellyfin's web app. The browser keeps the focus inside, and closes it with Escape. */
 export function openDialog() {
+  const host = document.createElement("div");
   const dialog = document.createElement("dialog");
-  dialog.className = "logflixDialog";
-  dialog.setAttribute("aria-labelledby", "logflixDialogTitle");
-  dialog.innerHTML = '<div><header><h2 id="logflixDialogTitle"><img alt="" /> Logflix</h2><button type="button">✕</button></header><div></div></div>';
-  dialog.querySelector("img").src = new URL("logflix/icon.svg", server);
-  const button = dialog.querySelector("button");
-  button.setAttribute("aria-label", text.close);
-  button.addEventListener("click", () => dialog.close());
+  dialog.ariaLabel = "Logflix";
+  dialog.classList.toggle("light", ["light", "appletv"].includes(document.documentElement.dataset.theme));
+  dialog.tabIndex = -1;
+  host.attachShadow({ mode: "open" }).append(dialog);
   // Its content covers the dialog, so only a click outside lands on the dialog itself.
   dialog.addEventListener("click", ({ target }) => target === dialog && dialog.close());
 
@@ -488,10 +606,16 @@ export function openDialog() {
   dialog.addEventListener("close", () => {
     removeEventListener("popstate", goBack);
     if (history.state?.logflix) history.back();
-    dialog.remove();
+    host.remove();
   });
 
-  document.body.append(dialog);
+  document.body.append(host);
+  showForm(dialog);
+  const close = dialog.querySelector('[data-part="close"]');
+  close.hidden = false;
+  close.ariaLabel = text.close;
+  close.addEventListener("click", () => dialog.close());
   dialog.showModal();
-  showAccount(dialog.querySelector("header + div"));
+  // Not its first button, which would show as marked.
+  dialog.focus();
 }

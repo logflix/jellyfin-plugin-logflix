@@ -32,6 +32,10 @@ public class AccountPageController : ControllerBase
     [HttpGet("icon.svg")]
     public FileStreamResult GetIcon() => Embedded("icon.svg", "image/svg+xml");
 
+    /// <summary>The font of the headings.</summary>
+    [HttpGet("newsreader.woff2")]
+    public FileStreamResult GetFont() => Embedded("newsreader.woff2", "font/woff2");
+
     private FileStreamResult Embedded(string name, string type) =>
         File(typeof(Plugin).Assembly.GetManifestResourceStream($"{typeof(Plugin).Namespace}.Configuration.{name}")!, type);
 }
