@@ -35,40 +35,47 @@ const texts = {
     refused: "Logflix can't take these titles right now.",
     answered: (status) => `Logflix has a problem right now (error ${status}).`,
     tryAgain: "Try again",
-    startImport: "Import what you already watched",
+    importTitle: "Import what you already watched",
+    importDetail: "You see a list before anything is added.",
+    startImport: "Find titles",
     stopImport: "Stop",
     confirmImport: (count) => `Import ${count} ${count === "1" ? "title" : "titles"}`,
     nothingToImport: "Jellyfin has nothing marked as played in the libraries you sync.",
-    checking: (sent, total) => `Checking what is new: ${sent} of ${total}. Nothing is added yet. You can close this and come back.`,
-    new: (unchanged) => `This would be added to Logflix. Already there, and left as they are: ${unchanged}. A few titles may turn out not to be importable, if TMDB doesn't list them.`,
+    checking: (sent, total) => `Checking what is new: ${sent} of ${total}`,
+    checkingDetail: "Nothing is added yet. You can close this and come back.",
+    new: (count) => `${count} ${count === "1" ? "title is" : "titles are"} new to Logflix`,
+    newDetail: (unchanged) => `Already there, and left as they are: ${unchanged}. A few titles may turn out not to be importable, if TMDB doesn't list them.`,
     episodes: (show, count) => `${show}, ${count} ${count === "1" ? "episode" : "episodes"}`,
     nothingNew: (unchanged) => `Nothing new to import. Already in Logflix: ${unchanged}.`,
     noDay: "no diary entry",
-    importing: (sent, total) => `Importing: ${sent} of ${total}. You can close this, it goes on by itself.`,
+    importing: (sent, total) => `Importing: ${sent} of ${total}`,
+    importingDetail: "You can close this. It goes on by itself.",
     stopped: (added, unchanged) => `Import stopped. Added: ${added}. Already in Logflix: ${unchanged}.`,
     imported: (added, unchanged) => `Import finished. Added: ${added}. Already in Logflix: ${unchanged}.`,
     notFound: "Cannot be imported, not found on TMDB",
-    watchedOff: "What you watch on Logflix can also be marked as played here. You see a list before anything changes.",
-    watchedOn: (date) => `What you watch on Logflix is marked as played here. Last checked: ${date}.`,
+    watchedOff: "What you watched on Logflix can be marked as played here. You see a list before anything changes.",
+    watched: "Mark as played",
+    watchedOn: "What you watched on Logflix is marked here too.",
+    watchedWaits: "Confirm the list below. After that, this goes on by itself.",
+    watchedNew: (count) => `${count} ${count === "1" ? "title" : "titles"} to mark as played`,
+    needsPermission: "Waits for your permission.",
     watchedChecking: "Checking what you watched on Logflix. You can close this and come back.",
-    watchedNew: "These would be marked as played here. After you confirm, this goes on by itself.",
-    watchedNeedsLogin: "To mark what you watch on Logflix as played here, the plugin needs a permission it did not ask for when you logged in. Log in again to allow it.",
-    turnOn: "Mark what I watched on Logflix",
     confirmWatched: (count) => `Mark ${count} ${count === "1" ? "title" : "titles"} as played`,
     syncNow: "Sync now",
-    turnOff: "Turn off",
+    checkNow: "Check Logflix now",
+    lastChecked: (date) => `Last checked: ${date}.`,
+    isChecking: "Checking…",
+    toLogflix: "Jellyfin to Logflix",
+    toJellyfin: "Logflix to Jellyfin",
+    libraries: "Libraries",
+    someLibraries: (synced, all) => `${synced} of ${all} are synced`,
     undated: "no date",
-    watchlistOff: "Your Logflix watchlist can show here as a playlist that only you see. It has the titles in your libraries, and the next episode of each show.",
-    watchlistOn: (date) => `Your watchlist is the playlist “Logflix watchlist”. Last checked: ${date}. Turning this off removes the playlist.`,
+    watchlistOff: "A playlist that only you see, with what is in your libraries and the next episode of each show.",
+    watchlist: "Watchlist as a playlist",
+    watchlistOn: "Only you see “Logflix watchlist”. Turning this off removes the playlist.",
     watchlistChecking: "Updating the playlist of your watchlist. You can close this and come back.",
-    watchlistNeedsLogin: "To show your Logflix watchlist here, the plugin needs a permission it did not ask for when you logged in. Log in again to allow it.",
-    showWatchlist: "Show my Logflix watchlist",
-    sync: "What to sync",
     movies: "Movies",
     shows: "Shows",
-    excluded: "Libraries to leave out",
-    save: "Save",
-    saved: "Saved.",
     denied: "The code was denied.",
     expired: "The code expired. Log in again to get a new one.",
     unreachable: "Could not reach Logflix. Try again later.",
@@ -107,40 +114,47 @@ const texts = {
     refused: "O Logflix não consegue receber estes títulos no momento.",
     answered: (status) => `O Logflix está com um problema no momento (erro ${status}).`,
     tryAgain: "Tentar de novo",
-    startImport: "Importar o que você já assistiu",
+    importTitle: "Importar o que você já assistiu",
+    importDetail: "Você vê uma lista antes de qualquer mudança.",
+    startImport: "Buscar títulos",
     stopImport: "Parar",
     confirmImport: (count) => `Importar ${count} ${count === "1" ? "título" : "títulos"}`,
     nothingToImport: "O Jellyfin não tem nada marcado como assistido nas bibliotecas que você sincroniza.",
-    checking: (sent, total) => `Verificando o que há de novo: ${sent} de ${total}. Nada foi adicionado ainda. Você pode fechar isto e voltar depois.`,
-    new: (unchanged) => `Isto seria adicionado ao Logflix. Já estão lá e ficam como estão: ${unchanged}. Alguns títulos podem não ser importados, se o TMDB não os tiver.`,
+    checking: (sent, total) => `Verificando o que há de novo: ${sent} de ${total}`,
+    checkingDetail: "Nada foi adicionado ainda. Você pode fechar isto e voltar depois.",
+    new: (count) => `${count} ${count === "1" ? "título é novo" : "títulos são novos"} no Logflix`,
+    newDetail: (unchanged) => `Já estão lá e ficam como estão: ${unchanged}. Alguns títulos podem não ser importados, se o TMDB não os tiver.`,
     episodes: (show, count) => `${show}, ${count} ${count === "1" ? "episódio" : "episódios"}`,
     nothingNew: (unchanged) => `Nada de novo para importar. Já estão no Logflix: ${unchanged}.`,
     noDay: "sem data no diário",
-    importing: (sent, total) => `Importando: ${sent} de ${total}. Você pode fechar isto, a importação continua sozinha.`,
+    importing: (sent, total) => `Importando: ${sent} de ${total}`,
+    importingDetail: "Você pode fechar isto. A importação continua sozinha.",
     stopped: (added, unchanged) => `Importação interrompida. Adicionados: ${added}. Já estavam no Logflix: ${unchanged}.`,
     imported: (added, unchanged) => `Importação concluída. Adicionados: ${added}. Já estavam no Logflix: ${unchanged}.`,
     notFound: "Não podem ser importados, não encontrados no TMDB",
-    watchedOff: "O que você assiste no Logflix também pode ser marcado como assistido aqui. Você vê uma lista antes de qualquer mudança.",
-    watchedOn: (date) => `O que você assiste no Logflix é marcado como assistido aqui. Última verificação: ${date}.`,
+    watchedOff: "O que você assistiu no Logflix pode ser marcado como assistido aqui. Você vê uma lista antes de qualquer mudança.",
+    watched: "Marcar como assistido",
+    watchedOn: "O que você assistiu no Logflix é marcado aqui também.",
+    watchedWaits: "Confirme a lista abaixo. Depois disso, isto continua sozinho.",
+    watchedNew: (count) => `${count} ${count === "1" ? "título" : "títulos"} para marcar como ${count === "1" ? "assistido" : "assistidos"}`,
+    needsPermission: "Aguardando sua permissão.",
     watchedChecking: "Verificando o que você assistiu no Logflix. Você pode fechar isto e voltar depois.",
-    watchedNew: "Estes seriam marcados como assistidos aqui. Depois que você confirmar, isto continua sozinho.",
-    watchedNeedsLogin: "Para marcar aqui o que você assiste no Logflix, o plugin precisa de uma permissão que não pediu quando você entrou. Entre de novo para autorizar.",
-    turnOn: "Marcar o que assisti no Logflix",
     confirmWatched: (count) => `Marcar ${count} ${count === "1" ? "título como assistido" : "títulos como assistidos"}`,
-    syncNow: "Sincronizar agora",
-    turnOff: "Desativar",
+    syncNow: "Sincronizar",
+    checkNow: "Verificar o Logflix agora",
+    lastChecked: (date) => `Última verificação: ${date}.`,
+    isChecking: "Verificando…",
+    toLogflix: "Do Jellyfin para o Logflix",
+    toJellyfin: "Do Logflix para o Jellyfin",
+    libraries: "Bibliotecas",
+    someLibraries: (synced, all) => `${synced} de ${all} são sincronizadas`,
     undated: "sem data",
-    watchlistOff: "Sua watchlist do Logflix pode aparecer aqui como uma playlist que só você vê. Ela tem os títulos das suas bibliotecas e o próximo episódio de cada série.",
-    watchlistOn: (date) => `Sua watchlist é a playlist “Logflix watchlist”. Última verificação: ${date}. Desativar isto remove a playlist.`,
+    watchlistOff: "Uma playlist que só você vê, com o que está nas suas bibliotecas e o próximo episódio de cada série.",
+    watchlist: "Watchlist como playlist",
+    watchlistOn: "Só você vê a “Logflix watchlist”. Desativar isto remove a playlist.",
     watchlistChecking: "Atualizando a playlist da sua watchlist. Você pode fechar isto e voltar depois.",
-    watchlistNeedsLogin: "Para mostrar aqui sua watchlist do Logflix, o plugin precisa de uma permissão que não pediu quando você entrou. Entre de novo para autorizar.",
-    showWatchlist: "Mostrar minha watchlist do Logflix",
-    sync: "O que sincronizar",
     movies: "Filmes",
     shows: "Séries",
-    excluded: "Bibliotecas a ignorar",
-    save: "Salvar",
-    saved: "Salvo.",
     denied: "O código foi recusado.",
     expired: "O código expirou. Entre de novo para receber outro.",
     unreachable: "Não foi possível acessar o Logflix. Tente de novo mais tarde.",
@@ -191,7 +205,7 @@ const style = `
   h1 { margin: 0.25rem 0 0.4rem; font: 500 2rem/1.12 "Logflix Newsreader", Georgia, serif; letter-spacing: -0.01em; text-wrap: balance; }
   p { margin: 0 0 1rem; text-wrap: pretty; }
   p:empty, .list:empty { display: none; }
-  .dim { color: var(--dim); }
+  .dim { color: var(--dim); text-wrap: pretty; }
   .message { padding: 0.75rem 1rem; border-radius: 0.75rem; background: var(--well); }
   a { color: inherit; text-underline-offset: 0.2em; }
   button, .button {
@@ -205,17 +219,54 @@ const style = `
   .actions .wide { flex: 1; }
   .code { display: flex; gap: 0.35rem; margin: 0 0 1.25rem; font: 500 1.75rem/1 "Logflix Newsreader", Georgia, serif; }
   .code span { flex: 1; display: grid; place-items: center; height: 3.5rem; padding-top: 0.25rem; border-radius: 0.4rem; background: var(--well); }
-  .list { max-height: 15rem; margin: 0 0 1rem; overflow-y: auto; font-size: 0.875rem; }
+  .list { max-height: 15rem; margin: 0 0 0.75rem; overflow-y: auto; font-size: 0.875rem; }
   .list summary { padding: 0.5rem 0; border-top: 1px solid var(--line); font-weight: 550; cursor: pointer; }
   .list ul { margin: 0; padding: 0 0 0.5rem 0.9rem; list-style: none; }
   .list li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.15rem 0; color: var(--dim); }
   .list li span:last-child { flex-shrink: 0; }
-  fieldset { margin: 1.5rem 0; padding: 0; border: 0; }
-  legend { padding: 0; font-weight: 650; }
-  label { display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; }
-  input { width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--bucket); }
+  .ways { display: grid; grid-template-columns: 1fr 1fr; gap: 0 2.5rem; margin-top: 1.5rem; }
+  h2 { margin: 0; padding-bottom: 0.6rem; border-bottom: 1px solid var(--line); font-size: 1.0625rem; font-weight: 650; line-height: 1.3; }
+  h3 { margin: 0 0 0.25rem; font-size: 1rem; font-weight: 650; }
+  h3:empty { display: none; }
+  h3 + .list { margin-top: 0.75rem; }
+  /* The list on its own, with nothing above it to divide from. */
+  h3:empty ~ .list > :first-child > summary { padding-top: 0; border-top: 0; }
+  .row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0.1rem 1rem; min-height: 3.5rem; padding: 0.8rem 0; border-top: 1px solid var(--line); }
+  h2 + .row { border-top: 0; }
+  .row b { font-weight: 550; }
+  .row .dim { font-size: 0.875rem; }
+  .row .control { grid-column: 2; grid-row: 1 / span 2; }
+  .row b:not(:has(+ .dim)) { grid-row: 1 / span 2; }
+  label.row, summary.row { cursor: pointer; }
+  summary.row { list-style: none; }
+  summary.row::-webkit-details-marker { display: none; }
+  summary svg { display: block; width: 1rem; margin-right: 1rem; }
+  details[open] > summary svg { rotate: 180deg; }
+  .libraries label { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.75rem; }
+  .libraries { padding-bottom: 0.5rem; }
+  input {
+    position: relative; flex: none; width: 3rem; height: 1.75rem; margin: 0; border-radius: 1rem;
+    background: var(--field); appearance: none; cursor: pointer; transition: background 0.2s;
+  }
+  input::after { content: ""; position: absolute; inset: 0.2rem auto 0.2rem 0.2rem; width: 1.35rem; border-radius: 50%; background: #fff; transition: translate 0.2s; }
+  input:checked { background: var(--bucket); }
+  input:checked::after { translate: 1.25rem; }
+  .well { margin: 0.25rem 0 1rem; padding: 1rem; border-radius: 0.75rem; background: var(--well); }
+  .well > p { margin-bottom: 0.75rem; }
+  .well > :last-child { margin-bottom: 0; }
+  progress { display: block; width: 100%; height: 0.5rem; margin: 0 0 0.75rem; border: 0; border-radius: 1rem; background: var(--line); appearance: none; overflow: hidden; }
+  progress::-webkit-progress-bar { background: var(--line); }
+  progress::-webkit-progress-value { background: var(--bucket); }
+  progress::-moz-progress-bar { background: var(--bucket); }
+  footer { display: flex; justify-content: space-between; align-items: center; margin-top: 1rem; padding-top: 0.5rem; border-top: 1px solid var(--line); }
+  footer button { padding: 0; background: none; font-weight: 400; text-decoration: underline; text-underline-offset: 0.2em; }
+  /* Wide only for the two directions. */
+  dialog:has([data-show="linked"]:not([hidden])) { width: min(52rem, 100vw - 2rem); }
+  .page:has([data-show="linked"]:not([hidden])) { max-width: 52rem; }
+  @media (prefers-reduced-motion: reduce) { input, input::after { transition: none; } }
   @media (max-width: 44rem) {
-    dialog.surface { width: 100vw; max-width: 100vw; max-height: calc(100dvh - 2.5rem); margin: auto 0 0; border-radius: 1.25rem 1.25rem 0 0; }
+    .ways { grid-template-columns: 1fr; gap: 1.75rem; }
+    dialog.surface.surface { width: 100vw; max-width: 100vw; max-height: calc(100dvh - 2.5rem); margin: auto 0 0; border-radius: 1.25rem 1.25rem 0 0; }
     header { padding: 0.75rem 0.6rem 0.25rem 1.25rem; }
     .body { padding-inline: 1.25rem; }
     h1 { font-size: 1.75rem; }
@@ -256,41 +307,63 @@ const form = `
           <p class="dim"><span data-text="otherDevice"></span> <a data-part="address" target="_blank" rel="noopener noreferrer"></a>. <span data-text="waiting"></span></p>
         </section>
         <section data-show="linked" hidden>
-          <p data-part="import" role="status"></p>
-          <div class="list" data-part="titles"></div>
-          <div class="actions">
-            <button type="button" class="main" data-part="confirmImport"></button>
-            <button type="button" data-part="startImport" data-text="startImport"></button>
-            <button type="button" data-part="stopImport"></button>
+          <div class="actions" data-part="permission" hidden><button type="button" class="main" data-part="logInAgain" data-text="logIn"></button></div>
+          <div class="ways">
+            <section>
+              <h2 data-text="toLogflix"></h2>
+              <label class="row"><b data-text="movies"></b><input class="control" type="checkbox" role="switch" data-part="movies" /></label>
+              <label class="row"><b data-text="shows"></b><input class="control" type="checkbox" role="switch" data-part="shows" /></label>
+              <details>
+                <summary class="row">
+                  <b data-text="libraries"></b><span class="dim" data-part="synced"></span>
+                  <svg class="control" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m3 6 5 5 5-5" /></svg>
+                </summary>
+                <div class="libraries" data-part="libraries"></div>
+              </details>
+              <div class="row" data-part="importRow">
+                <b data-text="importTitle"></b><span class="dim" data-part="import" role="status"></span>
+                <button type="button" class="control" data-part="startImport" data-text="startImport"></button>
+              </div>
+              <div class="well" data-part="importWell" hidden>
+                <h3 id="importHeadline" data-part="importHeadline"></h3>
+                <p class="dim" data-part="importDetail"></p>
+                <progress data-part="progress" aria-labelledby="importHeadline"></progress>
+                <div class="list" data-part="titles"></div>
+                <div class="actions" data-part="importActions">
+                  <button type="button" class="main" data-part="confirmImport"></button>
+                  <button type="button" data-part="retryImport"></button>
+                  <button type="button" data-part="stopImport"></button>
+                </div>
+              </div>
+            </section>
+            <section>
+              <h2 data-text="toJellyfin"></h2>
+              <label class="row">
+                <b id="watchedName" data-text="watched"></b><span class="dim" id="watchedDetail" data-part="watched" role="status"></span>
+                <input class="control" type="checkbox" role="switch" data-part="watchedSwitch" aria-labelledby="watchedName" aria-describedby="watchedDetail" />
+              </label>
+              <div class="well" data-part="watchedWell" hidden>
+                <h3 data-part="watchedHeadline"></h3>
+                <div class="list" data-part="watchedTitles"></div>
+                <div class="actions">
+                  <button type="button" class="main" data-part="confirmWatched"></button>
+                  <button type="button" data-part="cancelWatched" data-text="cancel"></button>
+                </div>
+              </div>
+              <label class="row">
+                <b id="watchlistName" data-text="watchlist"></b><span class="dim" id="watchlistDetail" data-part="watchlist" role="status"></span>
+                <input class="control" type="checkbox" role="switch" data-part="watchlistSwitch" aria-labelledby="watchlistName" aria-describedby="watchlistDetail" />
+              </label>
+              <div class="row" data-part="checkRow" hidden>
+                <b data-text="checkNow"></b><span class="dim" data-part="lastChecked"></span>
+                <button type="button" class="control" data-part="syncNow"></button>
+              </div>
+            </section>
           </div>
-          <p data-part="watched" role="status"></p>
-          <div class="list" data-part="watchedTitles"></div>
-          <div class="actions">
-            <button type="button" class="main" data-part="confirmWatched"></button>
-            <button type="button" class="main" data-part="logInAgain"></button>
-            <button type="button" data-part="syncWatched"></button>
-            <button type="button" data-part="stopWatched"></button>
-          </div>
-          <p data-part="watchlist" role="status"></p>
-          <div class="actions">
-            <button type="button" class="main" data-part="logInForWatchlist"></button>
-            <button type="button" data-part="syncWatchlist"></button>
-            <button type="button" data-part="stopWatchlist"></button>
-          </div>
-          <div class="actions"><button type="button" data-log-out data-text="logOut"></button></div>
-          <form>
-            <fieldset>
-              <legend data-text="sync"></legend>
-              <label><input type="checkbox" data-part="movies" /><span data-text="movies"></span></label>
-              <label><input type="checkbox" data-part="shows" /><span data-text="shows"></span></label>
-            </fieldset>
-            <fieldset>
-              <legend data-text="excluded"></legend>
-              <div data-part="libraries"></div>
-            </fieldset>
-            <div class="actions"><button class="main" data-text="save"></button></div>
-          </form>
-          <a data-part="logflix" target="_blank" rel="noopener" data-text="openLogflix"></a>
+          <footer>
+            <a data-part="logflix" target="_blank" rel="noopener" data-text="openLogflix"></a>
+            <button type="button" data-log-out data-text="logOut"></button>
+          </footer>
         </section>
       </div>
     </div>
@@ -357,6 +430,8 @@ function showForm(root) {
     await showImport(Import);
     await showWatchedSync(WatchedSync);
     showWatchlist(Watchlist);
+    showLastCheck(WatchedSync, Watchlist);
+    part("permission").hidden = !WatchedSync?.NeedsLogin && !Watchlist?.NeedsLogin;
     show(Login.Code ? "waiting" : IsLinked ? "linked" : "loggedOut");
     return status;
   }
@@ -397,12 +472,23 @@ function showForm(root) {
     // First, so that nobody confirms a list they do not see yet.
     const titles = !isRunning && (isReady || state?.NotFound) ? await request("GET", "/Import") : null;
     if (shown !== shownImport) return;
-    part("startImport").textContent = isReady ? "" : !isRunning ? text.startImport : state.Problem ? text.tryAgain : "";
+    part("importRow").hidden = isRunning || isReady;
+    part("import").textContent = describeResult(state);
+    part("importWell").hidden = !isRunning && !isReady && !titles?.NotFound.length;
+    part("importHeadline").textContent = isRunning ? text[state.IsPreview ? "checking" : "importing"](number(state.Total - state.Remaining), number(state.Total))
+      : isReady ? text.new(number(state.New))
+      : "";
+    part("importDetail").textContent = isRunning ? text[state.IsPreview ? "checkingDetail" : "importingDetail"]
+      : isReady ? text.newDetail(number(state.Unchanged))
+      : "";
+    part("progress").hidden = !isRunning;
+    if (isRunning) Object.assign(part("progress"), { max: state.Total, value: state.Total - state.Remaining });
+    part("importActions").hidden = !isRunning && !isReady;
     part("confirmImport").textContent = isReady ? text.confirmImport(number(state.New)) : "";
-    part("stopImport").textContent = !isRunning && !isReady ? "" : state.IsPreview ? text.cancel : text.stopImport;
-    part("import").textContent = state ? describe(state) : "";
+    part("retryImport").textContent = isRunning && state.Problem ? text.tryAgain : "";
+    part("stopImport").textContent = isReady || (isRunning && state.IsPreview) ? text.cancel : isRunning ? text.stopImport : "";
     part("titles").replaceChildren(
-      ...listByShow(titles?.New ?? [], text.noDay),
+      ...listByShow(isReady ? titles?.New ?? [] : [], text.noDay),
       ...(titles?.NotFound.length
         ? [listTitles(`${text.notFound}: ${number(titles.NotFound.length)}`, titles.NotFound.map(({ Show, Name }) => [Show ? `${Show} ${Name}` : Name]))]
         : []),
@@ -415,29 +501,45 @@ function showForm(root) {
   async function showWatchedSync(state) {
     if (JSON.stringify(state) === shownWatchedSync) return;
     shownWatchedSync = JSON.stringify(state);
-    const { IsConfirmed, IsDue, NeedsLogin, CheckedAt, New } = state ?? {};
+    const { IsConfirmed, IsDue, NeedsLogin, New } = state ?? {};
     const isReady = Boolean(New && !IsDue && !NeedsLogin);
+    const titles = isReady ? await request("GET", "/WatchedSync") ?? [] : [];
+    if (JSON.stringify(state) !== shownWatchedSync) return;
+    part("watchedSwitch").checked = Boolean(state);
     part("watched").textContent = !state ? text.watchedOff
-      : NeedsLogin ? text.watchedNeedsLogin
-      : IsDue ? text.watchedChecking
-      : isReady ? text.watchedNew
-      : text.watchedOn(formatTime(CheckedAt));
+      : NeedsLogin ? text.needsPermission
+      : isReady ? text.watchedWaits
+      : IsDue && !IsConfirmed ? text.watchedChecking
+      : text.watchedOn;
+    part("watchedWell").hidden = !isReady;
+    part("watchedHeadline").textContent = isReady ? text.watchedNew(number(New)) : "";
     part("confirmWatched").textContent = isReady ? text.confirmWatched(number(New)) : "";
-    part("logInAgain").textContent = NeedsLogin ? text.logIn : "";
-    part("syncWatched").textContent = !state ? text.turnOn : IsConfirmed && !IsDue && !NeedsLogin ? text.syncNow : "";
-    part("stopWatched").textContent = !state ? "" : IsConfirmed ? text.turnOff : text.cancel;
-    part("watchedTitles").replaceChildren(...(isReady ? listByShow(await request("GET", "/WatchedSync") ?? [], text.undated) : []));
+    part("watchedTitles").replaceChildren(...listByShow(titles, text.undated));
   }
 
   function showWatchlist(state) {
-    const { IsDue, NeedsLogin, CheckedAt } = state ?? {};
+    part("watchlistSwitch").checked = Boolean(state);
     part("watchlist").textContent = !state ? text.watchlistOff
-      : NeedsLogin ? text.watchlistNeedsLogin
-      : IsDue ? text.watchlistChecking
-      : text.watchlistOn(formatTime(CheckedAt));
-    part("logInForWatchlist").textContent = NeedsLogin ? text.logIn : "";
-    part("syncWatchlist").textContent = !state ? text.showWatchlist : IsDue || NeedsLogin ? "" : text.syncNow;
-    part("stopWatchlist").textContent = !state ? "" : CheckedAt ? text.turnOff : text.cancel;
+      : state.NeedsLogin ? text.needsPermission
+      : state.CheckedAt ? text.watchlistOn
+      : text.watchlistChecking;
+  }
+
+  /** What "Sync now" would run: what is on, once the user has confirmed and allowed it. */
+  let running = [];
+
+  function showLastCheck(watchedSync, watchlist) {
+    const isOn = (state) => state && !state.NeedsLogin;
+    running = [
+      ...(isOn(watchedSync) && watchedSync.IsConfirmed ? [["/WatchedSync", watchedSync]] : []),
+      ...(isOn(watchlist) ? [["/Watchlist", watchlist]] : []),
+    ];
+    const isDue = running.some(([, state]) => state.IsDue);
+    // The older one, so that it never claims more than what is true for both.
+    const [checkedAt] = running.map(([, state]) => state.CheckedAt ?? "").sort();
+    part("checkRow").hidden = !running.length;
+    part("lastChecked").textContent = isDue ? text.isChecking : checkedAt ? text.lastChecked(formatTime(checkedAt)) : "";
+    part("syncNow").textContent = isDue ? "" : text.syncNow;
   }
 
   function formatTime(at) {
@@ -463,11 +565,11 @@ function showForm(root) {
   const describeProblem = (problem) =>
     problem === "unreachable" ? text.unreachableNow : problem === "refused" ? text.refused : text.answered(problem);
 
-  function describe({ IsPreview, IsStopped, Total, Remaining, New, Added, Unchanged }) {
-    if (Remaining) return text[IsPreview ? "checking" : "importing"](number(Total - Remaining), number(Total));
+  function describeResult(state) {
+    if (!state) return text.importDetail;
+    const { IsPreview, IsStopped, Total, Added, Unchanged } = state;
     if (!IsPreview) return text[IsStopped ? "stopped" : "imported"](number(Added), number(Unchanged));
-    if (!Total) return text.nothingToImport;
-    return text[New ? "new" : "nothingNew"](number(Unchanged));
+    return Total ? text.nothingNew(number(Unchanged)) : text.nothingToImport;
   }
 
   /** A list that is filled once it is opened, since a library can have thousands of titles. */
@@ -510,14 +612,22 @@ function showForm(root) {
       ...Libraries.map(({ Id, Name }) => {
         const box = Object.assign(document.createElement("input"), {
           type: "checkbox",
+          role: "switch",
           value: Id,
-          checked: Options.ExcludedLibraries.includes(Id),
+          checked: !Options.ExcludedLibraries.includes(Id),
         });
         const label = document.createElement("label");
-        label.append(box, Name);
+        label.append(Name, box);
         return label;
       }),
     );
+    countLibraries();
+  }
+
+  const libraries = (selector) => [...part("libraries").querySelectorAll(selector)];
+
+  function countLibraries() {
+    part("synced").textContent = text.someLibraries(number(libraries(":checked").length), number(libraries("input").length));
   }
 
   const run = (action) => async (event) => {
@@ -530,27 +640,57 @@ function showForm(root) {
     }
   };
 
-  for (const name of ["logIn", "logInAgain", "logInForWatchlist"])
+  for (const name of ["logIn", "logInAgain"])
     part(name).addEventListener("click", run(async () => {
       const login = await request("POST", "/Login");
       await poll();
       if (login?.Problem) part("message").textContent = text[login.Problem];
     }));
   for (const [name, method, path] of [
-    ["syncWatched", "POST", "/WatchedSync"],
     ["confirmWatched", "POST", "/WatchedSync/Confirm"],
-    ["stopWatched", "DELETE", "/WatchedSync"],
-    ["syncWatchlist", "POST", "/Watchlist"],
-    ["stopWatchlist", "DELETE", "/Watchlist"],
+    ["cancelWatched", "DELETE", "/WatchedSync"],
+    ["startImport", "POST", "/Import"],
+    ["retryImport", "POST", "/Import"],
   ])
     part(name).addEventListener("click", run(async () => {
       await request(method, path);
       await poll();
     }));
-  part("startImport").addEventListener("click", run(async () => {
-    await request("POST", "/Import");
+  part("syncNow").addEventListener("click", run(async () => {
+    for (const [path] of running) await request("POST", path);
     await poll();
   }));
+
+  /** Saves a switch at once, and sets it back if that fails. */
+  const onSwitch = (element, save) => element.addEventListener("change", ({ target }) => run(async () => {
+    try {
+      await save(target);
+      part("message").textContent = "";
+    } catch (error) {
+      target.checked = !target.checked;
+      throw error;
+    } finally {
+      countLibraries();
+    }
+  })());
+  for (const [name, path] of [["watchedSwitch", "/WatchedSync"], ["watchlistSwitch", "/Watchlist"]])
+    onSwitch(part(name), async ({ checked }) => {
+      await request(checked ? "POST" : "DELETE", path);
+      await poll();
+    });
+
+  // One after another, so that the last one saved has all of them.
+  let saving = Promise.resolve();
+  const saveOptions = () => {
+    const save = () => request("PUT", "/Options", {
+      SyncMovies: part("movies").checked,
+      SyncShows: part("shows").checked,
+      ExcludedLibraries: libraries("input:not(:checked)").map((box) => box.value),
+    });
+    return (saving = saving.then(save, save));
+  };
+  for (const name of ["movies", "shows", "libraries"]) onSwitch(part(name), saveOptions);
+
   part("confirmImport").addEventListener("click", run(async () => {
     await request("POST", "/Import/Confirm");
     await poll();
@@ -568,15 +708,6 @@ function showForm(root) {
       await request("DELETE", "/Login");
       await poll();
     }));
-  root.querySelector("form").addEventListener("submit", run(async () => {
-    await request("PUT", "/Options", {
-      SyncMovies: part("movies").checked,
-      SyncShows: part("shows").checked,
-      ExcludedLibraries: [...part("libraries").querySelectorAll(":checked")].map((box) => box.value),
-    });
-    part("message").textContent = text.saved;
-  }));
-
   return run(start)();
 }
 
@@ -589,7 +720,7 @@ export function showAccount(element) {
 }
 
 /** Opens the form over Jellyfin's web app. The browser keeps the focus inside, and closes it with Escape. */
-export function openDialog() {
+export async function openDialog() {
   const host = document.createElement("div");
   const dialog = document.createElement("dialog");
   dialog.ariaLabel = "Logflix";
@@ -610,7 +741,8 @@ export function openDialog() {
   });
 
   document.body.append(host);
-  showForm(dialog);
+  // Its width depends on the first answer, so it waits a moment for that.
+  await Promise.race([showForm(dialog), new Promise((resolve) => setTimeout(resolve, 300))]);
   const close = dialog.querySelector('[data-part="close"]');
   close.hidden = false;
   close.ariaLabel = text.close;
