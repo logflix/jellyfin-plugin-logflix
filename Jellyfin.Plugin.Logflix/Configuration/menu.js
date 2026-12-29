@@ -27,7 +27,7 @@
     try {
       // A new address each time, so that an update of the plugin shows without a reload.
       const { openDialog } = await import(`${page}/account.js?${Date.now()}`);
-      openDialog();
+      await openDialog();
     } catch (error) {
       console.error("Logflix:", error);
       location.href = page;
