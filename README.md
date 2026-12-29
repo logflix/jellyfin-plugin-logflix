@@ -9,6 +9,14 @@ Sends what you watch in [Jellyfin](https://jellyfin.org) to your [Logflix](https
 - Movies, shows and episodes get a link to Logflix.
 - Your watchlist can show as a playlist.
 
+![The Logflix dialog in Jellyfin. It says that everything is synced, and has switches for what goes to Logflix and what comes back.](.github/screenshots/dialog-desktop.png)
+
+<p>
+  <img src=".github/screenshots/dialog-phone-login.png" width="32%" alt="Logging in on a phone, with a code to allow on Logflix" />
+  <img src=".github/screenshots/dialog-phone.png" width="32%" alt="The dialog on a phone, with both directions below each other" />
+  <img src=".github/screenshots/dialog-phone-import.png" width="32%" alt="An import on a phone, with its progress" />
+</p>
+
 Next to **Import what you already watched**, select **Find titles** to also send what Jellyfin already has as played. The plugin first checks what is new for Logflix, and shows you the list before it adds anything. Each title goes to your diary on the day you last played it, unless Jellyfin does not know the day or you marked it by hand together with others. What you already watched in Logflix stays as it is, so you can import again at any time.
 
 The other way around, **Mark as played** marks the movies and episodes you watched there as played in Jellyfin. It is off until you turn it on, and you see the list before anything changes. After that it runs every hour, or when you select **Sync now**. Administrators can change how often under **Dashboard → Scheduled Tasks**. Each title gets the last day in your diary, or no date without one. What is played already stays as it is, and nothing is ever marked as unplayed. A title you mark as unplayed in Jellyfin stays that way, unless you unmark it on Logflix too and watch it again. Where you stopped is not synced in this direction.
