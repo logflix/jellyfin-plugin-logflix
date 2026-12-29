@@ -57,7 +57,7 @@ Jellyfin does not update a plugin that was installed by hand. To update it, stop
 Each user connects their own account. They don't need to be an administrator:
 
 1. In Jellyfin's web app, open the menu under your picture and select **Logflix**. A dialog opens.
-2. Select **Log in**, open the address it shows, and allow the code with your Logflix account. The code lasts 30 minutes.
+2. Select **Log in to Logflix**, then **Open Logflix**, and allow the code with your Logflix account. The code lasts 30 minutes.
 3. Choose whether to sync movies and shows, and which libraries to leave out.
 
 Administrators can do the same for any user under **Dashboard → Plugins → Logflix**. That page doesn't show what someone watched or imported.
@@ -118,4 +118,4 @@ Don't replace the package of a published version. Jellyfin refuses a file that d
 
 ## License
 
-[GPL-3.0](LICENSE)
+[GPL-3.0](LICENSE). The [Newsreader](https://github.com/productiontype/Newsreader) font has its own license, the [SIL Open Font License](Jellyfin.Plugin.Logflix/Configuration/newsreader.LICENSE).
