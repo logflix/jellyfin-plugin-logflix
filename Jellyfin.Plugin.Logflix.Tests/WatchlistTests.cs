@@ -5,6 +5,7 @@ using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Playlists;
 using MediaBrowser.Controller.Providers;
+using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.IO;
 using MediaBrowser.Model.Playlists;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -14,6 +15,7 @@ using Xunit;
 
 namespace Jellyfin.Plugin.Logflix.Tests;
 
+[Collection(nameof(ILibraryManager))]
 public sealed class WatchlistTests : IDisposable
 {
     private readonly Guid _userId = Guid.NewGuid();
@@ -142,16 +144,102 @@ public sealed class WatchlistTests : IDisposable
     [InlineData("1 2 3 4 5", null)]
     public void GoesOnAfterTheLastPlayedEpisode(string played, int? next)
     {
-        var episodes = Enumerable.Range(1, 5).Select(number => new Episode { Id = Guid.NewGuid(), IndexNumber = number }).ToList();
-        var playedIds = played.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(number => episodes[int.Parse(number, CultureInfo.InvariantCulture) - 1].Id).ToHashSet();
+        var episodes = EpisodesOf(1, 5);
 
-        Assert.Equal(next, UserLibrary.NextOf(episodes, playedIds)?.IndexNumber);
+        Assert.Equal(next, NextOf(episodes, played, "", "")?.IndexNumber);
+        Assert.Equal(next, NextOf(episodes, "", played, "")?.IndexNumber);
+    }
+
+    [Theory]
+    [InlineData("", "1", 2)]
+    [InlineData("1", "2 3", 4)]
+    // It does not count as played, so the first one is still next.
+    [InlineData("", "3", 1)]
+    // Once played, it does.
+    [InlineData("3", "3", 4)]
+    [InlineData("1 2 3", "4 5", null)]
+    [InlineData("", "1 2 3 4 5", null)]
+    public void PassesOverSkippedEpisodes(string played, string skipped, int? next)
+    {
+        var episodes = EpisodesOf(1, 5);
+
+        Assert.Equal(next, NextOf(episodes, played, "", skipped)?.IndexNumber);
+        Assert.Equal(next, NextOf(episodes, "", played, skipped)?.IndexNumber);
+    }
+
+    [Fact]
+    public void LeavesOutAHiddenSeasonWithWhatWasPlayedInIt()
+    {
+        List<Episode> episodes = [.. EpisodesOf(1, 2), .. EpisodesOf(2, 2)];
+        SkippedTitle hidden = new(1399, null, null, 2, null);
+        HashSet<Guid> played = [episodes[2].Id];
+
+        Assert.Same(episodes[3], Assert.Single(UserLibrary.NextOf([episodes], played, new([], []))));
+        Assert.Same(episodes[0], Assert.Single(UserLibrary.NextOf([episodes], played, new([], []) { Skipped = [hidden] })));
+        Assert.Empty(UserLibrary.NextOf([episodes], played, new([], []) { Skipped = [hidden, hidden with { SeasonNumber = 1 }] }));
+    }
+
+    [Theory]
+    [InlineData("", "1", 1)]
+    [InlineData("", "1 2", 3)]
+    [InlineData("1", "2", 3)]
+    [InlineData("1", "", 1)]
+    public void PassesOverAFileOnceNoneOfItsEpisodesIsLeft(string watched, string skipped, int next)
+    {
+        var episodes = EpisodesOf(1, 3);
+        episodes[0].IndexNumberEnd = 2;
+        episodes.RemoveAt(1);
+
+        Assert.Equal(next, NextOf(episodes, "", watched, skipped)?.IndexNumber);
+    }
+
+    [Theory]
+    [InlineData(MetadataProvider.Imdb, "tt0944947")]
+    [InlineData(MetadataProvider.Tvdb, "121361")]
+    public void FindsWhatWasSkippedByAnotherId(MetadataProvider provider, string id)
+    {
+        var episodes = EpisodesOf(1, 2, provider, id);
+        SkippedTitle skipped = new(1399, "tt0944947", 121361, 1, 1);
+
+        Assert.Same(episodes[1], Assert.Single(UserLibrary.NextOf([episodes], new HashSet<Guid>(), new([], []) { Skipped = [skipped] })));
+        Assert.Empty(UserLibrary.NextOf([episodes], new HashSet<Guid>(), new([], []) { Skipped = [skipped with { EpisodeNumber = null }] }));
+    }
+
+    [Fact]
+    public void SkipsDoNotAffectMovies()
+    {
+        var movie = new Movie { Id = Guid.NewGuid() };
+        movie.SetProviderId(MetadataProvider.Tmdb, "1399");
+
+        Assert.Same(movie, Assert.Single(UserLibrary.NextOf([[movie]], new HashSet<Guid>(), new([], []) { Skipped = [new(1399, null, null, 1, null)] })));
     }
 
     public void Dispose()
     {
         _watchlists.Dispose();
         Directory.Delete(_folder, recursive: true);
+    }
+
+    /// <param name="played">The numbers of the episodes played in Jellyfin.</param>
+    /// <param name="watched">Those watched on Logflix.</param>
+    /// <param name="skipped">Those skipped there.</param>
+    private static BaseItem? NextOf(List<Episode> episodes, string played, string watched, string skipped)
+    {
+        IEnumerable<int> NumbersOf(string list) => list.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(number => int.Parse(number, CultureInfo.InvariantCulture));
+        var titles = new LogflixTitles([.. NumbersOf(watched).Select(number => new WatchedTitle(number, "episode", 1399, null, null, 1, number, null))], [])
+        {
+            Skipped = [.. NumbersOf(skipped).Select(number => new SkippedTitle(1399, null, null, 1, number))],
+        };
+        return UserLibrary.NextOf([episodes], NumbersOf(played).Select(number => episodes[number - 1].Id).ToHashSet(), titles).SingleOrDefault();
+    }
+
+    private List<Episode> EpisodesOf(int season, int count, MetadataProvider provider = MetadataProvider.Tmdb, string id = "1399")
+    {
+        var series = new Series { Id = Guid.NewGuid() };
+        series.SetProviderId(provider, id);
+        _library.GetItemById(series.Id).Returns(series);
+        BaseItem.LibraryManager = _library;
+        return [.. Enumerable.Range(1, count).Select(number => new Episode { Id = Guid.NewGuid(), SeriesId = series.Id, ParentIndexNumber = season, IndexNumber = number })];
     }
 
     private Task UpdateAsync(params Guid[] wanted) => _watchlists.UpdateAsync(_userId, 1, wanted, TestContext.Current.CancellationToken);

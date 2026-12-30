@@ -12,6 +12,10 @@ namespace Jellyfin.Plugin.Logflix;
 /// <summary>A movie or a show on the user's watchlist, as Logflix lists it.</summary>
 public record WatchlistTitle(string MediaType, int TmdbId, string? ImdbId, int? TvdbId);
 
+/// <summary>An episode the user skipped on Logflix, or a season they hid there. The IDs are those of the show.</summary>
+/// <param name="EpisodeNumber">Null for a season.</param>
+public record SkippedTitle(int TmdbId, string? ImdbId, int? TvdbId, int SeasonNumber, int? EpisodeNumber);
+
 /// <summary>The playlist that shows a user their Logflix watchlist. Users who did not turn it on have none.</summary>
 public record Watchlist
 {

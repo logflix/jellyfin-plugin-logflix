@@ -28,6 +28,7 @@ public sealed class EventSenderTests : HttpMessageHandler, IDisposable
     private readonly IPlaylistManager _playlists = Substitute.For<IPlaylistManager>();
     private readonly AccountStore _accounts;
     private readonly WatchlistPlaylists _watchlists;
+    private readonly LogflixClient _client;
     private readonly EventSender _sender;
 
     /// <summary>What Logflix answers. By default it takes every event.</summary>
@@ -40,7 +41,8 @@ public sealed class EventSenderTests : HttpMessageHandler, IDisposable
         var factory = Substitute.For<IHttpClientFactory>();
         factory.CreateClient(Arg.Any<string>()).Returns(_ => new HttpClient(this, disposeHandler: false));
         _watchlists = new WatchlistPlaylists(_accounts, _playlists, _library, Substitute.For<IProviderManager>(), Substitute.For<IFileSystem>(), _time);
-        _sender = new EventSender(_accounts, new LogflixClient(factory, _time), new UserLibrary(Substitute.For<IUserManager>(), _library, Substitute.For<IUserDataManager>()), _watchlists, () => new PluginConfiguration(), _time, NullLogger<EventSender>.Instance);
+        _client = new LogflixClient(factory, _time);
+        _sender = new EventSender(_accounts, _client, new UserLibrary(Substitute.For<IUserManager>(), _library, Substitute.For<IUserDataManager>()), _watchlists, () => new PluginConfiguration(), _time, NullLogger<EventSender>.Instance);
     }
 
     private static string Tokens => """{"access_token":"access 2","refresh_token":"refresh 2","expires_in":3600}""";
@@ -354,6 +356,17 @@ public sealed class EventSenderTests : HttpMessageHandler, IDisposable
         Assert.Equal([true, false], _requests.Select(request => request.Body.Length > 0));
         // With nothing to mark there is nothing to confirm.
         Assert.True(OpenStore().Get(_userId).WatchedSync is { IsConfirmed: true, IsDue: false, CheckedAt: not null });
+    }
+
+    [Fact]
+    public async Task ReadsWhatWasSkippedOnlyIfLogflixSendsIt()
+    {
+        _answer = (_, _) => (HttpStatusCode.OK, """{"watched":[],"watchlist":[]}""");
+        Assert.Empty((await _client.GetTitlesAsync(Account.SignIn!, Cancellation)).Skipped);
+
+        // It can also send what this version does not know.
+        _answer = (_, _) => (HttpStatusCode.OK, """{"watched":[],"watchlist":[],"skipped":[{"tmdbId":1399,"imdbId":"tt0944947","tvdbId":null,"seasonNumber":2,"episodeNumber":null}],"other":[1]}""");
+        Assert.Equal([new SkippedTitle(1399, "tt0944947", null, 2, null)], (await _client.GetTitlesAsync(Account.SignIn!, Cancellation)).Skipped);
     }
 
     [Fact]
