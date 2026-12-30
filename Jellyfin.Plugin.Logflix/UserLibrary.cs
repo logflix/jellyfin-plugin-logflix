@@ -84,20 +84,42 @@ public class UserLibrary(IUserManager users, ILibraryManager library, IUserDataM
             .OfType<BaseItem>()
             .Select(item => item is Series ? EpisodesOf(user, item.Id) : [item])
             .ToList();
-        var all = found.SelectMany(items => items).ToList();
-        HashSet<Guid> played =
-        [
-            .. WatchedSync.Match(all, titles.Watched, DateTimeOffset.Now).Select(item => item.Play.ItemId),
-            .. all.Chunk(PageSize).SelectMany(items => userData.GetUserDataBatch(items, user)).Where(data => data.Value.Played).Select(data => data.Key),
-        ];
-        return [.. found.Select(items => NextOf(items, played)).OfType<BaseItem>().Select(item => item.Id).Distinct()];
+        var played = found.SelectMany(items => items).Chunk(PageSize)
+            .SelectMany(items => userData.GetUserDataBatch(items, user))
+            .Where(data => data.Value.Played)
+            .Select(data => data.Key)
+            .ToHashSet();
+        return [.. NextOf(found, played, titles).Select(item => item.Id).Distinct()];
     }
 
-    /// <summary>The first unplayed item after the last played one, or else the first that was skipped.</summary>
-    public static BaseItem? NextOf(IReadOnlyList<BaseItem> items, IReadOnlySet<Guid> played)
+    /// <summary>For each title, the first item left to watch after the last played one, or else the first before it.</summary>
+    /// <param name="found">The items of each title in order: a movie, or the episodes of a show.</param>
+    /// <param name="playedHere">The items the user played in Jellyfin.</param>
+    /// <param name="titles">What the user watched and skipped on Logflix.</param>
+    public static IEnumerable<BaseItem> NextOf(IEnumerable<IReadOnlyList<BaseItem>> found, IReadOnlySet<Guid> playedHere, LogflixTitles titles)
     {
-        var next = items.ToList().FindLastIndex(item => played.Contains(item.Id)) + 1;
-        return items.Skip(next).Concat(items.Take(next)).FirstOrDefault(item => !played.Contains(item.Id));
+        var watched = titles.Watched.SelectMany(WatchedSync.KeysOf).ToHashSet();
+        var skipped = titles.Skipped.SelectMany(WatchedSync.KeysOf).ToHashSet();
+
+        bool IsHidden(BaseItem item) =>
+            EventMapper.Describe(item).SelectMany(WatchedSync.KeysOf).Any(key => skipped.Contains(key with { Episode = null }));
+
+        // A file can hold several episodes.
+        bool IsDone(BaseItem item) =>
+            playedHere.Contains(item.Id) || EventMapper.Describe(item).All(part => WatchedSync.KeysOf(part).Any(key => watched.Contains(key) || skipped.Contains(key)));
+
+        // One that was only skipped is done, but not played.
+        bool IsPlayed(BaseItem item) =>
+            playedHere.Contains(item.Id) || (IsDone(item) && EventMapper.Describe(item).SelectMany(WatchedSync.KeysOf).Any(watched.Contains));
+
+        BaseItem? NextIn(IReadOnlyList<BaseItem> all)
+        {
+            var items = all.Where(item => !IsHidden(item)).ToList();
+            var next = items.FindLastIndex(IsPlayed) + 1;
+            return items.Skip(next).Concat(items.Take(next)).FirstOrDefault(item => !IsDone(item));
+        }
+
+        return found.Select(NextIn).OfType<BaseItem>();
     }
 
     public void MarkPlayed(Guid userId, IEnumerable<Play> plays, CancellationToken cancellationToken)

@@ -17,7 +17,11 @@ public record DeviceCode(
 
 /// <summary>What the plugin reads from Logflix.</summary>
 /// <param name="Watchlist">The latest first.</param>
-public record LogflixTitles(IReadOnlyList<WatchedTitle> Watched, IReadOnlyList<WatchlistTitle> Watchlist);
+public record LogflixTitles(IReadOnlyList<WatchedTitle> Watched, IReadOnlyList<WatchlistTitle> Watchlist)
+{
+    /// <summary>Empty if Logflix does not send it yet.</summary>
+    public IReadOnlyList<SkippedTitle> Skipped { get; init; } = [];
+}
 
 /// <summary>Logflix refused a sign-in request, and says why with a code of the OAuth standard.</summary>
 public class SignInException(string error) : Exception($"Logflix refused the sign-in: {error}")

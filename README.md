@@ -21,7 +21,7 @@ Next to **Import what you already watched**, select **Find titles** to also send
 
 The other way around, **Mark as played** marks the movies and episodes you watched there as played in Jellyfin. It is off until you turn it on, and you see the list before anything changes. After that it runs every hour, or when you select **Sync now**. Administrators can change how often under **Dashboard → Scheduled Tasks**. Each title gets the last day in your diary, or no date without one. What is played already stays as it is, and nothing is ever marked as unplayed. A title you mark as unplayed in Jellyfin stays that way, unless you unmark it on Logflix too and watch it again. Where you stopped is not synced in this direction.
 
-**Watchlist as a playlist** adds a playlist named `Logflix watchlist` that only you see. It has the movies on your watchlist that are in your libraries, and the next episode of each show, the latest added first. What you watched leaves the playlist, here or on Logflix, but stays on your watchlist. The playlist changes when you finish something, every hour, and when you select **Sync now**. Nothing you change in it changes Logflix: a title you add stays, and one you take out does not come back. To stop it, turn the switch off or delete the playlist. Turning it off and **Log out** delete it too, unless you added titles of your own, which stay.
+**Watchlist as a playlist** adds a playlist named `Logflix watchlist` that only you see. It has the movies on your watchlist that are in your libraries, and the next episode of each show, the latest added first. Episodes you skipped on Logflix and seasons you hid there are passed over. What you watched leaves the playlist, here or on Logflix, but stays on your watchlist. The playlist changes when you finish something, every hour, and when you select **Sync now**. Nothing you change in it changes Logflix: a title you add stays, and one you take out does not come back. To stop it, turn the switch off or delete the playlist. Turning it off and **Log out** delete it too, unless you added titles of your own, which stay.
 
 If Logflix cannot be reached, the plugin keeps what it has to send and tries again later, also after a restart. Your Logflix dialog shows the last title sent, how many wait, and what went wrong if sending does not work.
 
@@ -81,7 +81,7 @@ The plugin only talks to Logflix, and only for users who connected their account
 - what they finish, stop halfway, mark as played by hand or make a favorite, unless they left out that library or kind of title. Each comes with the TMDB, IMDb and TVDB IDs, the season and episode number, the time, and where they stopped. Names of titles, files, libraries and users are not sent.
 - everything they have as played, when they select **Import what you already watched**. Logflix compares it to their history, and adds nothing before they confirm.
 
-With **Mark as played** or **Watchlist as a playlist** on, it reads the user's watched titles, the days in their diary and their watchlist from Logflix.
+With **Mark as played** or **Watchlist as a playlist** on, it reads from Logflix the user's watched titles, the days in their diary, their watchlist, and the episodes and seasons they skipped.
 
 On your server, it keeps these in the `plugins` folder:
 

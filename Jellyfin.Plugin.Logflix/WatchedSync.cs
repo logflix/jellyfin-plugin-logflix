@@ -47,7 +47,7 @@ public record WatchedSync
     public static IEnumerable<WatchedItem> Match(IEnumerable<BaseItem> unplayed, IEnumerable<WatchedTitle> watched, DateTimeOffset now)
     {
         var titles = watched
-            .SelectMany(title => KeysOf(title.MediaType, title.TmdbId, title.ImdbId, $"{title.TvdbId}", title.SeasonNumber, title.EpisodeNumber).Select(key => (Key: key, Title: title)))
+            .SelectMany(title => KeysOf(title).Select(key => (Key: key, Title: title)))
             .ToLookup(entry => entry.Key, entry => entry.Title);
         foreach (var item in unplayed)
         {
@@ -65,6 +65,12 @@ public record WatchedSync
         item.MediaType == "episode"
             ? KeysOf(item.MediaType, item.ShowTmdbId, item.ShowImdbId, item.ShowTvdbId, item.SeasonNumber, item.EpisodeNumber)
             : KeysOf(item.MediaType, item.TmdbId, item.ImdbId, item.TvdbId);
+
+    internal static IEnumerable<(string MediaType, string Id, int? Season, int? Episode)> KeysOf(WatchedTitle title) =>
+        KeysOf(title.MediaType, title.TmdbId, title.ImdbId, $"{title.TvdbId}", title.SeasonNumber, title.EpisodeNumber);
+
+    internal static IEnumerable<(string MediaType, string Id, int? Season, int? Episode)> KeysOf(SkippedTitle title) =>
+        KeysOf("episode", title.TmdbId, title.ImdbId, $"{title.TvdbId}", title.SeasonNumber, title.EpisodeNumber);
 
     /// <summary>One for each ID the title has, the TMDB ID first.</summary>
     internal static IEnumerable<(string MediaType, string Id, int? Season, int? Episode)> KeysOf(string mediaType, int? tmdbId, string? imdbId, string? tvdbId, int? season = null, int? episode = null)
