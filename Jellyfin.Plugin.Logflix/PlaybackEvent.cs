@@ -11,6 +11,7 @@ public record PlaybackEvent
     public const string MarkedPlayed = "markedPlayed";
     public const string Imported = "imported";
     public const string ImportPreview = "importPreview";
+    public const string Owned = "owned";
 
     /// <summary>Pairs the event with its answer.</summary>
     public string Id { get; init; } = Guid.NewGuid().ToString("N");
@@ -23,7 +24,7 @@ public record PlaybackEvent
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Name { get; init; }
 
-    /// <summary>When it happened, in the server's local time: Logflix takes the diary's day from it. Null only for an import without a date.</summary>
+    /// <summary>When it happened, in the server's local time: Logflix takes the diary's day from it. Null for an import without a date, and for what is in a library.</summary>
     public required DateTimeOffset? At { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

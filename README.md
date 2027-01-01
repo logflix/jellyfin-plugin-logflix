@@ -8,6 +8,7 @@ Sends what you watch in [Jellyfin](https://jellyfin.org) to your [Logflix](https
 - A heart becomes a like.
 - Movies, shows and episodes get a link to Logflix.
 - Your watchlist can show as a playlist.
+- What is in your libraries can be marked as owned.
 
 ![The Logflix dialog in Jellyfin. It says that everything is synced, and has switches for what goes to Logflix and what comes back.](.github/screenshots/dialog-desktop.png)
 
@@ -18,6 +19,8 @@ Sends what you watch in [Jellyfin](https://jellyfin.org) to your [Logflix](https
 </p>
 
 Next to **Import what you already watched**, select **Find titles** to also send what Jellyfin already has as played. The plugin first checks what is new for Logflix, and shows you the list before it adds anything. Each title goes to your diary on the day you last played it, unless Jellyfin does not know the day or you marked it by hand together with others. What you already watched in Logflix stays as it is, so you can import again at any time.
+
+**Mark as owned** marks the movies and shows in the libraries you sync as owned on Logflix, in digital form. It is off until you turn it on, and then looks for new titles every hour. What you already own there keeps its format. Nothing is ever unmarked, also not when you delete a title or turn this off, and a mark you remove on Logflix does not come back, unless you turn this off and on again.
 
 The other way around, **Mark as played** marks the movies and episodes you watched there as played in Jellyfin. It is off until you turn it on, and you see the list before anything changes. After that it runs every hour, or when you select **Sync now**. Administrators can change how often under **Dashboard → Scheduled Tasks**. Each title gets the last day in your diary, or no date without one. What is played already stays as it is, and nothing is ever marked as unplayed. A title you mark as unplayed in Jellyfin stays that way, unless you unmark it on Logflix too and watch it again. Where you stopped is not synced in this direction.
 
@@ -80,12 +83,13 @@ The plugin only talks to Logflix, and only for users who connected their account
 
 - what they finish, stop halfway, mark as played by hand or make a favorite, unless they left out that library or kind of title. Each comes with the TMDB, IMDb and TVDB IDs, the season and episode number, the time, and where they stopped. Names of titles, files, libraries and users are not sent.
 - everything they have as played, when they select **Import what you already watched**. Logflix compares it to their history, and adds nothing before they confirm.
+- the IDs of the movies and shows in the libraries they sync, while **Mark as owned** is on.
 
 With **Mark as played** or **Watchlist as a playlist** on, it reads from Logflix the user's watched titles, the days in their diary, their watchlist, and the episodes and seasons they skipped.
 
 On your server, it keeps these in the `plugins` folder:
 
-- `Jellyfin.Plugin.Logflix/accounts` has a file per user, with their sign-in, what still has to be sent, and what the import and the two options need. **The sign-in is not encrypted.** Only the user that runs Jellyfin can read these files on Linux, but anyone who gets a copy, such as from a backup, can see and add to that user's Logflix history.
+- `Jellyfin.Plugin.Logflix/accounts` has a file per user, with their sign-in, what still has to be sent, and what the import and the options they turned on need. **The sign-in is not encrypted.** Only the user that runs Jellyfin can read these files on Linux, but anyone who gets a copy, such as from a backup, can see and add to that user's Logflix history.
 - `configurations/Jellyfin.Plugin.Logflix.xml` has the options.
 
 Logging out deletes the user's file. To end the sign-in everywhere, also in copies of that file, select **Revoke** in Logflix under [Settings → Connected apps](https://logflix.eu/settings/connected-apps).
