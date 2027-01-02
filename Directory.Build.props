@@ -7,6 +7,6 @@
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <!-- Keeps the folder it was built in out of the published file. -->
     <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
-    <Version>0.2.1.0</Version>
+    <Version>0.3.0.0</Version>
   </PropertyGroup>
 </Project>
