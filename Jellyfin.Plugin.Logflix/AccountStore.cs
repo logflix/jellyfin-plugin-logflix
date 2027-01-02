@@ -17,7 +17,8 @@ public record LastSent(string Name, DateTimeOffset At);
 /// <param name="Import">The last import of what they played before, also when it is over.</param>
 /// <param name="WatchedSync">Null unless the user turned it on.</param>
 /// <param name="Watchlist">Null unless the user turned it on.</param>
-public record Account(SignIn? SignIn, ImmutableList<PlaybackEvent> Queue, Import? Import = null, LastSent? LastSent = null, WatchedSync? WatchedSync = null, Watchlist? Watchlist = null)
+/// <param name="Owned">Null unless the user turned it on.</param>
+public record Account(SignIn? SignIn, ImmutableList<PlaybackEvent> Queue, Import? Import = null, LastSent? LastSent = null, WatchedSync? WatchedSync = null, Watchlist? Watchlist = null, OwnedSync? Owned = null)
 {
     public static readonly Account Empty = new(null, []);
 }

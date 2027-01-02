@@ -11,6 +11,7 @@ const syncing = "Syncing now";
 const needsPermission = "Logflix needs your permission";
 const watched = "Mark as played";
 const watchlist = "Watchlist as a playlist";
+const owned = "Mark as owned";
 const idle = ["Find titles", "Log out"];
 const checked = { CheckedAt: "2026-12-28T08:00:00Z" };
 const progress = { Total: 9, Remaining: 4, New: 3, Added: 0, Unchanged: 2 };
@@ -63,6 +64,8 @@ test.each([
   ["watchlist fails", "Not everything is synced", { IsFailing: true, Watchlist: { ...checked, IsDue: true } }, idle, [watchlist]],
   ["both on", synced, { WatchedSync: { IsConfirmed: true, New: 0, ...checked }, Watchlist: checked }, ["Find titles", "Sync now", "Log out"], [watched, watchlist]],
   ["both need a login", needsPermission, { WatchedSync: { NeedsLogin: true, New: 0 }, Watchlist: { NeedsLogin: true } }, [logIn, ...idle], [watched, watchlist]],
+  ["owned on", synced, { Owned: {} }, idle, [owned]],
+  ["owned sending", syncing, { Owned: { IsDue: true } }, idle, [owned]],
   ["import checking", syncing, { Import: { ...progress, IsPreview: true } }, ["Cancel", "Log out"]],
   ["import list", synced, { Import: { ...progress, IsPreview: true, Remaining: 0 } }, ["Import 3 titles", "Cancel", "Log out"]],
   ["nothing new", synced, { Import: { ...progress, IsPreview: true, Remaining: 0, New: 0 } }, idle],
@@ -74,7 +77,7 @@ test.each([
 
   const visible = [...form.querySelectorAll("button")].filter((button) => !button.closest("[hidden]") && button.textContent.trim());
   expect(visible.map((button) => button.textContent)).toEqual(buttons);
-  expect([watched, watchlist].filter((name) => switches[name].checked)).toEqual(on);
+  expect([watched, watchlist, owned].filter((name) => switches[name].checked)).toEqual(on);
   expect(form.querySelector("h1").textContent).toBe(headline);
   expect(form.querySelector('[data-part="message"]').textContent).toBe("");
 });
@@ -95,15 +98,17 @@ test("shows what is synced, and saves a change at once", async () => {
 });
 
 test.each([
-  ["on", {}, "POST"],
-  ["off", { Watchlist: checked }, "DELETE"],
-])("turns the playlist %s", async (_, status, method) => {
+  [watchlist, "on", {}, "POST", "/Watchlist"],
+  [watchlist, "off", { Watchlist: checked }, "DELETE", "/Watchlist"],
+  [owned, "on", {}, "POST", "/Owned"],
+  [owned, "off", { Owned: {} }, "DELETE", "/Owned"],
+])("turns %s %s", async (name, _, status, method, path) => {
   const { sent, switches } = await open(status);
 
-  switches[watchlist].click();
+  switches[name].click();
   await Bun.sleep(20);
 
-  expect(sent).toEqual([[method, "/Watchlist", undefined]]);
+  expect(sent).toEqual([[method, path, undefined]]);
 });
 
 test("runs everything that is on with one button", async () => {

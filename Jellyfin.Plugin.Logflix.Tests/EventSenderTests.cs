@@ -1,8 +1,10 @@
 using System.Net;
 using System.Text.Json;
+using Jellyfin.Database.Implementations.Entities;
 using Jellyfin.Plugin.Logflix.Configuration;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
+using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Playlists;
 using MediaBrowser.Controller.Providers;
@@ -26,6 +28,8 @@ public sealed class EventSenderTests : HttpMessageHandler, IDisposable
     private readonly List<(string Path, string Body, string? Token, string? Origin)> _requests = [];
     private readonly ILibraryManager _library = Substitute.For<ILibraryManager>();
     private readonly IPlaylistManager _playlists = Substitute.For<IPlaylistManager>();
+    private readonly List<BaseItem> _items = [];
+    private readonly IUserManager _users = Substitute.For<IUserManager>();
     private readonly AccountStore _accounts;
     private readonly WatchlistPlaylists _watchlists;
     private readonly LogflixClient _client;
@@ -42,7 +46,7 @@ public sealed class EventSenderTests : HttpMessageHandler, IDisposable
         factory.CreateClient(Arg.Any<string>()).Returns(_ => new HttpClient(this, disposeHandler: false));
         _watchlists = new WatchlistPlaylists(_accounts, _playlists, _library, Substitute.For<IProviderManager>(), Substitute.For<IFileSystem>(), _time);
         _client = new LogflixClient(factory, _time);
-        _sender = new EventSender(_accounts, _client, new UserLibrary(Substitute.For<IUserManager>(), _library, Substitute.For<IUserDataManager>()), _watchlists, () => new PluginConfiguration(), _time, NullLogger<EventSender>.Instance);
+        _sender = new EventSender(_accounts, _client, new UserLibrary(_users, _library, Substitute.For<IUserDataManager>()), _watchlists, () => new PluginConfiguration(), _time, NullLogger<EventSender>.Instance);
     }
 
     private static string Tokens => """{"access_token":"access 2","refresh_token":"refresh 2","expires_in":3600}""";
@@ -432,6 +436,56 @@ public sealed class EventSenderTests : HttpMessageHandler, IDisposable
     }
 
     [Fact]
+    public async Task SendsWhatIsInTheLibraryOnce()
+    {
+        var (matrix, lost, holiday) = (Add(new Movie(), "603"), Add(new Series(), "4607"), Add(new Movie(), null));
+        _accounts.Update(_userId, account => account with { Owned = new OwnedSync() });
+        _answer = (_, body) => (HttpStatusCode.OK, Answer(body, id => IdsIn(body).IndexOf(id) == 0 ? "done" : "retry"));
+
+        await _sender.SyncAsync(_userId, Cancellation);
+
+        using var first = JsonDocument.Parse(Assert.Single(_requests).Body);
+        Assert.Equal(
+            [("owned", "movie", 603), ("owned", "series", 4607)],
+            first.RootElement.GetProperty("events").EnumerateArray().Select(sent => (sent.GetProperty("type").GetString(), sent.GetProperty("item").GetProperty("mediaType").GetString(), sent.GetProperty("item").GetProperty("tmdbId").GetInt32())));
+        Assert.Equal([matrix.Id], OpenStore().Get(_userId).Owned!.Sent);
+        Assert.True(_sender.IsFailing(_userId));
+
+        _answer = (_, body) => (HttpStatusCode.OK, Answer(body, _ => "done"));
+        _time.Advance(TimeSpan.FromMinutes(1));
+        await _sender.SyncAsync(_userId, Cancellation);
+        Assert.Single(IdsIn(_requests[1].Body));
+        Assert.True(Account.Owned is { IsDue: false } owned && owned.Sent.SetEquals([matrix.Id, lost.Id]));
+
+        // The next run has nothing new.
+        _accounts.Update(_userId, account => account with { Owned = account.Owned! with { IsDue = true } });
+        await _sender.SyncAsync(_userId, Cancellation);
+        Assert.Equal(2, _requests.Count);
+        Assert.DoesNotContain(holiday.Id, Account.Owned!.Sent);
+    }
+
+    [Fact]
+    public async Task StopsSendingTheLibraryOnceItIsTurnedOff()
+    {
+        for (var id = 1; id <= 501; id++)
+        {
+            Add(new Movie(), $"{id}");
+        }
+
+        _accounts.Update(_userId, account => account with { Owned = new OwnedSync() });
+        _answer = (_, body) =>
+        {
+            _accounts.Update(_userId, account => account with { Owned = null });
+            return (HttpStatusCode.OK, Answer(body, _ => "done"));
+        };
+
+        await _sender.SyncAsync(_userId, Cancellation);
+
+        Assert.Single(_requests);
+        Assert.Null(Account.Owned);
+    }
+
+    [Fact]
     public async Task ARevokedSignInEndsAndKeepsTheQueue()
     {
         Queue(PlaybackEvent.Finished);
@@ -483,6 +537,31 @@ public sealed class EventSenderTests : HttpMessageHandler, IDisposable
     }
 
     private AccountStore OpenStore() => new(_folder, NullLogger<AccountStore>.Instance);
+
+    /// <summary>Puts a title in the user's only library.</summary>
+    private BaseItem Add(BaseItem item, string? tmdbId)
+    {
+        if (_items.Count == 0)
+        {
+            var user = new User("alice", "test", "test");
+            var (root, folder) = (Substitute.For<Folder>(), new CollectionFolder { Id = Guid.NewGuid() });
+            _users.GetUserById(_userId).Returns(user);
+            _users.GetUserById(user.Id).Returns(user);
+            _library.GetUserRootFolder().Returns(root);
+            root.GetChildren(user, true).Returns([folder]);
+            _library.GetItemList(Arg.Is<InternalItemsQuery>(query => query.ParentId == folder.Id && query.IsPlayed == null))
+                .Returns(call => [.. _items.Skip(call.Arg<InternalItemsQuery>().StartIndex!.Value).Take(call.Arg<InternalItemsQuery>().Limit!.Value)]);
+        }
+
+        item.Id = Guid.NewGuid();
+        if (tmdbId is not null)
+        {
+            item.SetProviderId(MetadataProvider.Tmdb, tmdbId);
+        }
+
+        _items.Add(item);
+        return item;
+    }
 
     private List<Play> StartImport(int count)
     {

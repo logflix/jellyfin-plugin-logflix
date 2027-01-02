@@ -72,8 +72,9 @@ public sealed class OwnAccountAttribute : Attribute, IAuthorizationFilter
 /// <param name="Import">The import that runs, or the result of the last one.</param>
 /// <param name="WatchedSync">Null while the user has it off.</param>
 /// <param name="Watchlist">Null while the user has it off.</param>
+/// <param name="Owned">Null while the user has it off.</param>
 /// <param name="Libraries">The libraries the user can leave out.</param>
-public record UserStatus(string ServerUrl, bool IsLinked, bool IsRevoked, bool IsFailing, int Unsent, LastSent? LastSent, ImportStatus? Import, WatchedSyncStatus? WatchedSync, WatchlistStatus? Watchlist, LoginState Login, UserOptions Options, IEnumerable<Library> Libraries);
+public record UserStatus(string ServerUrl, bool IsLinked, bool IsRevoked, bool IsFailing, int Unsent, LastSent? LastSent, ImportStatus? Import, WatchedSyncStatus? WatchedSync, WatchlistStatus? Watchlist, OwnedStatus? Owned, LoginState Login, UserOptions Options, IEnumerable<Library> Libraries);
 
 /// <summary>An import without its lists of items, which can be long.</summary>
 /// <param name="Problem">Why it does not go on: "unreachable", "refused", or the status Logflix answered with.</param>
@@ -83,6 +84,8 @@ public record ImportStatus(bool IsPreview, bool IsStopped, int Total, int Remain
 public record WatchedSyncStatus(bool IsConfirmed, bool IsDue, bool NeedsLogin, DateTimeOffset? CheckedAt, int New);
 
 public record WatchlistStatus(bool IsDue, bool NeedsLogin, DateTimeOffset? CheckedAt);
+
+public record OwnedStatus(bool IsDue);
 
 /// <param name="Show">The show of an episode.</param>
 /// <param name="Day">The day of the diary entry, or null for none.</param>
@@ -127,6 +130,7 @@ public class LogflixController(AccountStore accounts, LoginService logins, Event
             StatusOf(account.Import, sender.ImportProblem(userId)),
             account.WatchedSync is { } sync ? new(sync.IsConfirmed, sync.IsDue, sync.NeedsLogin, sync.CheckedAt, sync.New.Count) : null,
             watchlist is null ? null : new(watchlist.IsDue, watchlist.NeedsLogin, watchlist.CheckedAt),
+            account.Owned is { } owned ? new(owned.IsDue) : null,
             logins.Get(userId),
             configuration.OptionsOf(userId),
             libraries);
@@ -232,16 +236,9 @@ public class LogflixController(AccountStore accounts, LoginService logins, Event
     [HttpPost("Watchlist")]
     public ActionResult StartWatchlist(Guid userId)
     {
-        if (accounts.Get(userId).SignIn is null)
-        {
-            return NotFound();
-        }
-
         // One whose playlist was deleted starts anew.
         _ = watchlists.Of(userId);
-        accounts.Update(userId, account => account with { Watchlist = account.Watchlist?.Ask() ?? new() });
-        sender.StartOver(userId);
-        return NoContent();
+        return Change(userId, account => account with { Watchlist = account.Watchlist?.Ask() ?? new() });
     }
 
     [HttpDelete("Watchlist")]
@@ -251,14 +248,24 @@ public class LogflixController(AccountStore accounts, LoginService logins, Event
         return NoContent();
     }
 
-    private ActionResult ChangeWatchedSync(Guid userId, Func<WatchedSync?, WatchedSync?> change)
+    [HttpPost("Owned")]
+    public ActionResult StartOwned(Guid userId) => Change(userId, account => account with { Owned = account.Owned ?? new() });
+
+    /// <summary>Turns it off. What was marked stays.</summary>
+    [HttpDelete("Owned")]
+    public ActionResult StopOwned(Guid userId) => Change(userId, account => account with { Owned = null });
+
+    private ActionResult ChangeWatchedSync(Guid userId, Func<WatchedSync?, WatchedSync?> change) =>
+        Change(userId, account => account with { WatchedSync = change(account.WatchedSync) });
+
+    private ActionResult Change(Guid userId, Func<Account, Account> change)
     {
         if (accounts.Get(userId).SignIn is null)
         {
             return NotFound();
         }
 
-        accounts.Update(userId, account => account with { WatchedSync = change(account.WatchedSync) });
+        accounts.Update(userId, change);
         sender.StartOver(userId);
         return NoContent();
     }

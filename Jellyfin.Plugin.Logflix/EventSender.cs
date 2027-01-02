@@ -32,6 +32,7 @@ public class EventSender(
     private readonly ConcurrentDictionary<Guid, Wait> _waiting = [];
     private readonly ConcurrentDictionary<Guid, Wait> _importWaiting = [];
     private readonly ConcurrentDictionary<Guid, Wait> _readWaiting = [];
+    private readonly ConcurrentDictionary<Guid, Wait> _ownedWaiting = [];
 
     /// <summary>Sends soon instead of at the next check. A user whose last try failed still waits.</summary>
     public void Wake()
@@ -47,7 +48,7 @@ public class EventSender(
     }
 
     /// <summary>Whether the last try did not send everything, so that another one follows.</summary>
-    public bool IsFailing(Guid userId) => _waiting.ContainsKey(userId) || _readWaiting.ContainsKey(userId);
+    public bool IsFailing(Guid userId) => _waiting.ContainsKey(userId) || _readWaiting.ContainsKey(userId) || _ownedWaiting.ContainsKey(userId);
 
     /// <summary>Why the import does not go on, or null while it does.</summary>
     public string? ImportProblem(Guid userId) =>
@@ -59,6 +60,7 @@ public class EventSender(
         _waiting.TryRemove(userId, out _);
         _importWaiting.TryRemove(userId, out _);
         _readWaiting.TryRemove(userId, out _);
+        _ownedWaiting.TryRemove(userId, out _);
         Wake();
     }
 
@@ -86,6 +88,7 @@ public class EventSender(
         await TryAsync(userId, _waiting, SendQueueAsync, LongWait, cancellationToken).ConfigureAwait(false);
         await TryAsync(userId, _importWaiting, SendImportAsync, failures => Doubled(TimeSpan.FromSeconds(2), failures, _longestImportWait), cancellationToken).ConfigureAwait(false);
         await TryAsync(userId, _readWaiting, ReadTitlesAsync, LongWait, cancellationToken).ConfigureAwait(false);
+        await TryAsync(userId, _ownedWaiting, SendOwnedAsync, LongWait, cancellationToken).ConfigureAwait(false);
     }
 
     private static TimeSpan LongWait(int failures) => Doubled(TimeSpan.FromMinutes(1), failures, _longestWait);
@@ -212,6 +215,46 @@ public class EventSender(
         return sent.Any(play => play.Item2 != "retry");
     }
 
+    /// <summary>Sends what is in the user's libraries and was not sent before.</summary>
+    private async Task<bool> SendOwnedAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        if (accounts.Get(userId).Owned is not { IsDue: true, Sent: var sent }
+            || await GetFreshSignInAsync(userId, cancellationToken).ConfigureAwait(false) is not { } signIn)
+        {
+            return true;
+        }
+
+        void Update(Func<OwnedSync, OwnedSync> change) =>
+            accounts.Update(userId, account => account.Owned is { } current ? account with { Owned = change(current) } : account);
+
+        var isRefused = false;
+        foreach (var items in library.OwnedOf(userId, configuration().OptionsOf(userId), sent).Chunk(ImportBatchSize))
+        {
+            if (accounts.Get(userId).Owned is null)
+            {
+                // The user turned it off or logged out meanwhile.
+                return true;
+            }
+
+            var events = items.Select(item => (ItemId: item.Id, Event: EventMapper.FromLibrary(item))).ToList();
+            if (await SendAsync(userId, signIn, events.Select(owned => owned.Event), cancellationToken).ConfigureAwait(false) is not { } statuses)
+            {
+                return false;
+            }
+
+            // One that Logflix does not know can get other IDs in Jellyfin, so the next run sends it again.
+            Update(current => current with { Sent = current.Sent.Union(events.Where(owned => statuses.GetValueOrDefault(owned.Event.Id) == "done").Select(owned => owned.ItemId)) });
+            isRefused |= events.Any(owned => statuses.GetValueOrDefault(owned.Event.Id, "retry") == "retry");
+        }
+
+        if (!isRefused)
+        {
+            Update(current => current with { IsDue = false });
+        }
+
+        return !isRefused;
+    }
+
     /// <summary>Reads what the user watched on Logflix and their watchlist, for what they turned on.</summary>
     private async Task<bool> ReadTitlesAsync(Guid userId, CancellationToken cancellationToken)
     {
@@ -324,7 +367,7 @@ public class EventSender(
         }
 
         var now = time.GetUtcNow();
-        var isNeeded = (!account.Queue.IsEmpty || account.Import is { IsRunning: true } || account.WatchedSync is { IsDue: true } || account.Watchlist is { IsDue: true }) && signIn.ExpiresAt - now < TimeSpan.FromMinutes(5);
+        var isNeeded = (!account.Queue.IsEmpty || account.Import is { IsRunning: true } || account.WatchedSync is { IsDue: true } || account.Watchlist is { IsDue: true } || account.Owned is { IsDue: true }) && signIn.ExpiresAt - now < TimeSpan.FromMinutes(5);
         // Logflix ends a sign-in that is not renewed for 30 days, also when nothing is played.
         if (!isNeeded && now - signIn.RefreshedAt < TimeSpan.FromDays(1))
         {

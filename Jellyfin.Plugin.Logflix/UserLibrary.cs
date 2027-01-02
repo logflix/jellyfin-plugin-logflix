@@ -68,6 +68,12 @@ public class UserLibrary(IUserManager users, ILibraryManager library, IUserDataM
             ? [.. WatchedSync.Match(ItemsOf(user, options, BaseItemKind.Episode, isPlayed: false), watched, DateTimeOffset.Now)]
             : [];
 
+    /// <summary>The movies and shows in the libraries the user syncs, without those already sent or with no ID to find them by.</summary>
+    public IEnumerable<BaseItem> OwnedOf(Guid userId, UserOptions options, IReadOnlySet<Guid> sent) =>
+        users.GetUserById(userId) is { } user
+            ? ItemsOf(user, options, BaseItemKind.Series).Where(item => !sent.Contains(item.Id) && EventMapper.Describe(item).SelectMany(WatchedSync.KeysOf).Any())
+            : [];
+
     /// <summary>What the user can watch next of their watchlist, of what they sync: the movies, and one episode of each show.</summary>
     public IReadOnlyList<Guid> NextOf(Guid userId, UserOptions options, LogflixTitles titles)
     {
@@ -151,7 +157,7 @@ public class UserLibrary(IUserManager users, ILibraryManager library, IUserDataM
         [.. Pages(user, seriesId, [BaseItemKind.Episode]).Where(episode => episode.ParentIndexNumber != 0).OrderBy(episode => episode.ParentIndexNumber).ThenBy(episode => episode.IndexNumber)];
 
     /// <param name="showKind">Whether to list the shows or their episodes.</param>
-    private IEnumerable<BaseItem> ItemsOf(User user, UserOptions options, BaseItemKind showKind, bool isPlayed)
+    private IEnumerable<BaseItem> ItemsOf(User user, UserOptions options, BaseItemKind showKind, bool? isPlayed = null)
     {
         BaseItemKind[] kinds = [.. options.SyncMovies ? [BaseItemKind.Movie] : Array.Empty<BaseItemKind>(), .. options.SyncShows ? [showKind] : Array.Empty<BaseItemKind>()];
         return kinds.Length == 0

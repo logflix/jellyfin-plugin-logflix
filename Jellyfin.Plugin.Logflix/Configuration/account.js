@@ -68,6 +68,8 @@ const texts = {
     toLogflix: "Jellyfin to Logflix",
     toJellyfin: "Logflix to Jellyfin",
     libraries: "Libraries",
+    owned: "Mark as owned",
+    ownedDetail: "Marks the movies and shows in your libraries as owned on Logflix. What you unmark there stays that way.",
     someLibraries: (synced, all) => `${synced} of ${all} are synced`,
     undated: "no date",
     watchlistOff: "A playlist that only you see, with what is in your libraries and the next episode of each show.",
@@ -147,6 +149,8 @@ const texts = {
     toLogflix: "Do Jellyfin para o Logflix",
     toJellyfin: "Do Logflix para o Jellyfin",
     libraries: "Bibliotecas",
+    owned: "Marcar os títulos que tenho",
+    ownedDetail: "Marca no Logflix os filmes e séries das suas bibliotecas como títulos que você tem. O que você desmarcar lá continua desmarcado.",
     someLibraries: (synced, all) => `${synced} de ${all} são sincronizadas`,
     undated: "sem data",
     watchlistOff: "Uma playlist que só você vê, com o que está nas suas bibliotecas e o próximo episódio de cada série.",
@@ -320,6 +324,10 @@ const form = `
                 </summary>
                 <div class="libraries" data-part="libraries"></div>
               </details>
+              <label class="row">
+                <b id="ownedName" data-text="owned"></b><span class="dim" id="ownedDetail" data-text="ownedDetail"></span>
+                <input class="control" type="checkbox" role="switch" data-part="ownedSwitch" aria-labelledby="ownedName" aria-describedby="ownedDetail" />
+              </label>
               <div class="row" data-part="importRow">
                 <b data-text="importTitle"></b><span class="dim" data-part="import" role="status"></span>
                 <button type="button" class="control" data-part="startImport" data-text="startImport"></button>
@@ -419,7 +427,7 @@ function showForm(root) {
   async function showStatus() {
     const status = await request("GET");
     if (!status) return null;
-    const { IsLinked, Import, WatchedSync, Watchlist, Login } = status;
+    const { IsLinked, Import, WatchedSync, Watchlist, Owned, Login } = status;
     part("message").textContent = text[Login.Problem] ?? "";
     showCode(Login);
     const { state, headline, detail } = summarize(status);
@@ -430,6 +438,7 @@ function showForm(root) {
     await showImport(Import);
     await showWatchedSync(WatchedSync);
     showWatchlist(Watchlist);
+    part("ownedSwitch").checked = Boolean(Owned);
     showLastCheck(WatchedSync, Watchlist);
     part("permission").hidden = !WatchedSync?.NeedsLogin && !Watchlist?.NeedsLogin;
     show(Login.Code ? "waiting" : IsLinked ? "linked" : "loggedOut");
@@ -446,7 +455,7 @@ function showForm(root) {
   }
 
   /** What matters most right now, and whether something goes on or does not work. */
-  function summarize({ IsLinked, IsRevoked, IsFailing, Unsent, LastSent, Import, WatchedSync, Watchlist, Login }) {
+  function summarize({ IsLinked, IsRevoked, IsFailing, Unsent, LastSent, Import, WatchedSync, Watchlist, Owned, Login }) {
     const say = (state, headline, detail) => ({ state, headline, detail });
     const lastSent = LastSent ? text.lastSent(LastSent.Name, formatTime(LastSent.At)) : text.nothingSent;
     if (Login.Code) return say("busy", text.allowCode, text.allowCodeDetail);
@@ -456,7 +465,7 @@ function showForm(root) {
     if (IsFailing) return say("trouble", Unsent ? text.waits(number(Unsent)) : text.notSynced, text.failing);
     if (WatchedSync?.NeedsLogin || Watchlist?.NeedsLogin) return say("trouble", text.needsLogin, text.needsLoginDetail);
     if (Import?.Remaining && !Import.IsPreview) return say("busy", text.importingNow, lastSent);
-    if (Unsent || Import?.Remaining || WatchedSync?.IsDue || Watchlist?.IsDue) return say("busy", text.syncing, lastSent);
+    if (Unsent || Import?.Remaining || WatchedSync?.IsDue || Watchlist?.IsDue || Owned?.IsDue) return say("busy", text.syncing, lastSent);
     return say("", text.synced, lastSent);
   }
 
@@ -593,7 +602,7 @@ function showForm(root) {
     clearTimeout(timer);
     const status = await showStatus();
     unsent = status?.Unsent ?? 0;
-    const isBusy = status?.Login.Code || status?.Import?.Remaining || (status?.IsLinked && (status.IsFailing || status.Unsent || status.WatchedSync?.IsDue || status.Watchlist?.IsDue));
+    const isBusy = status?.Login.Code || status?.Import?.Remaining || (status?.IsLinked && (status.IsFailing || status.Unsent || status.WatchedSync?.IsDue || status.Watchlist?.IsDue || status.Owned?.IsDue));
     if (isBusy && root.isConnected) {
       clearTimeout(timer);
       timer = setTimeout(run(poll), status.Import?.Remaining ? 500 : 2000);
@@ -673,7 +682,7 @@ function showForm(root) {
       countLibraries();
     }
   })());
-  for (const [name, path] of [["watchedSwitch", "/WatchedSync"], ["watchlistSwitch", "/Watchlist"]])
+  for (const [name, path] of [["watchedSwitch", "/WatchedSync"], ["watchlistSwitch", "/Watchlist"], ["ownedSwitch", "/Owned"]])
     onSwitch(part(name), async ({ checked }) => {
       await request(checked ? "POST" : "DELETE", path);
       await poll();
