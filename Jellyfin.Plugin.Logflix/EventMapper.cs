@@ -42,7 +42,8 @@ public static partial class EventMapper
     public static IEnumerable<PlaybackEvent> FromPlay(BaseItem item, DateTimeOffset? at, bool isPreview) =>
         EventsFor(isPreview ? PlaybackEvent.ImportPreview : PlaybackEvent.Imported, item, at);
 
-    public static IEnumerable<PlaybackEvent> FromLibrary(BaseItem item) => EventsFor(PlaybackEvent.Owned, item, null);
+    /// <param name="item">A movie or a show.</param>
+    public static PlaybackEvent FromLibrary(BaseItem item) => EventsFor(PlaybackEvent.Owned, item, null).Single();
 
     /// <summary>What to call an item in the user's status, such as "Severance S01E02".</summary>
     private static string NameOf(BaseItem item) =>

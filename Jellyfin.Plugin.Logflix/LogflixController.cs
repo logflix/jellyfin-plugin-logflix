@@ -236,16 +236,9 @@ public class LogflixController(AccountStore accounts, LoginService logins, Event
     [HttpPost("Watchlist")]
     public ActionResult StartWatchlist(Guid userId)
     {
-        if (accounts.Get(userId).SignIn is null)
-        {
-            return NotFound();
-        }
-
         // One whose playlist was deleted starts anew.
         _ = watchlists.Of(userId);
-        accounts.Update(userId, account => account with { Watchlist = account.Watchlist?.Ask() ?? new() });
-        sender.StartOver(userId);
-        return NoContent();
+        return Change(userId, account => account with { Watchlist = account.Watchlist?.Ask() ?? new() });
     }
 
     [HttpDelete("Watchlist")]

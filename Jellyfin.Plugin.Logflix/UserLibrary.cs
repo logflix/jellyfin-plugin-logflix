@@ -68,10 +68,10 @@ public class UserLibrary(IUserManager users, ILibraryManager library, IUserDataM
             ? [.. WatchedSync.Match(ItemsOf(user, options, BaseItemKind.Episode, isPlayed: false), watched, DateTimeOffset.Now)]
             : [];
 
-    /// <summary>The movies and shows in the libraries the user syncs, except those without an ID to find them by.</summary>
-    public IEnumerable<BaseItem> OwnedOf(Guid userId, UserOptions options) =>
+    /// <summary>The movies and shows in the libraries the user syncs, without those already sent or with no ID to find them by.</summary>
+    public IEnumerable<BaseItem> OwnedOf(Guid userId, UserOptions options, IReadOnlySet<Guid> sent) =>
         users.GetUserById(userId) is { } user
-            ? ItemsOf(user, options, BaseItemKind.Series).Where(item => EventMapper.Describe(item).SelectMany(WatchedSync.KeysOf).Any())
+            ? ItemsOf(user, options, BaseItemKind.Series).Where(item => !sent.Contains(item.Id) && EventMapper.Describe(item).SelectMany(WatchedSync.KeysOf).Any())
             : [];
 
     /// <summary>What the user can watch next of their watchlist, of what they sync: the movies, and one episode of each show.</summary>

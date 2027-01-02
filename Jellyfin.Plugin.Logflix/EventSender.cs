@@ -228,7 +228,7 @@ public class EventSender(
             accounts.Update(userId, account => account.Owned is { } current ? account with { Owned = change(current) } : account);
 
         var isRefused = false;
-        foreach (var items in library.OwnedOf(userId, configuration().OptionsOf(userId)).Where(item => !sent.Contains(item.Id)).Chunk(ImportBatchSize))
+        foreach (var items in library.OwnedOf(userId, configuration().OptionsOf(userId), sent).Chunk(ImportBatchSize))
         {
             if (accounts.Get(userId).Owned is null)
             {
@@ -236,7 +236,7 @@ public class EventSender(
                 return true;
             }
 
-            var events = items.SelectMany(item => EventMapper.FromLibrary(item).Select(owned => (ItemId: item.Id, Event: owned))).ToList();
+            var events = items.Select(item => (ItemId: item.Id, Event: EventMapper.FromLibrary(item))).ToList();
             if (await SendAsync(userId, signIn, events.Select(owned => owned.Event), cancellationToken).ConfigureAwait(false) is not { } statuses)
             {
                 return false;

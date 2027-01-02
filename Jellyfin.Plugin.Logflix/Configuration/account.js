@@ -69,8 +69,7 @@ const texts = {
     toJellyfin: "Logflix to Jellyfin",
     libraries: "Libraries",
     owned: "Mark as owned",
-    ownedOff: "The movies and shows in your libraries can be marked as owned on Logflix, in digital form.",
-    ownedOn: "The movies and shows in your libraries are marked as owned on Logflix. What you unmark there stays that way.",
+    ownedDetail: "Marks the movies and shows in your libraries as owned on Logflix. What you unmark there stays that way.",
     someLibraries: (synced, all) => `${synced} of ${all} are synced`,
     undated: "no date",
     watchlistOff: "A playlist that only you see, with what is in your libraries and the next episode of each show.",
@@ -151,8 +150,7 @@ const texts = {
     toJellyfin: "Do Logflix para o Jellyfin",
     libraries: "Bibliotecas",
     owned: "Marcar os títulos que tenho",
-    ownedOff: "Os filmes e séries das suas bibliotecas podem ser marcados no Logflix como títulos que você tem, em formato digital.",
-    ownedOn: "Os filmes e séries das suas bibliotecas são marcados no Logflix como títulos que você tem. O que você desmarcar lá continua desmarcado.",
+    ownedDetail: "Marca no Logflix os filmes e séries das suas bibliotecas como títulos que você tem. O que você desmarcar lá continua desmarcado.",
     someLibraries: (synced, all) => `${synced} de ${all} são sincronizadas`,
     undated: "sem data",
     watchlistOff: "Uma playlist que só você vê, com o que está nas suas bibliotecas e o próximo episódio de cada série.",
@@ -327,7 +325,7 @@ const form = `
                 <div class="libraries" data-part="libraries"></div>
               </details>
               <label class="row">
-                <b id="ownedName" data-text="owned"></b><span class="dim" id="ownedDetail" data-part="owned" role="status"></span>
+                <b id="ownedName" data-text="owned"></b><span class="dim" id="ownedDetail" data-text="ownedDetail"></span>
                 <input class="control" type="checkbox" role="switch" data-part="ownedSwitch" aria-labelledby="ownedName" aria-describedby="ownedDetail" />
               </label>
               <div class="row" data-part="importRow">
@@ -441,7 +439,6 @@ function showForm(root) {
     await showWatchedSync(WatchedSync);
     showWatchlist(Watchlist);
     part("ownedSwitch").checked = Boolean(Owned);
-    part("owned").textContent = Owned ? text.ownedOn : text.ownedOff;
     showLastCheck(WatchedSync, Watchlist);
     part("permission").hidden = !WatchedSync?.NeedsLogin && !Watchlist?.NeedsLogin;
     show(Login.Code ? "waiting" : IsLinked ? "linked" : "loggedOut");
